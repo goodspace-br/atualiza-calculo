@@ -115,28 +115,46 @@ label.f textarea{min-height:80px;resize:vertical}
 .leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin-top:8px}
 .leg b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .dif.up{color:var(--bad)}.dif.down{color:var(--acc)}
-#memoria{overflow-x:auto;background:#fff;color:#111;border:1px solid var(--line);border-radius:12px;padding:28px;font-size:14px;line-height:1.45}
-#memoria h2{font-size:18px;margin:0 0 4px}#memoria h4{margin:18px 0 6px;font-size:14px}
-#memoria table{width:100%;min-width:640px;border-collapse:collapse;font-size:12.5px}
-#memoria th,#memoria td{border:1px solid #c9ced6;padding:3px 5px}
-#memoria th{background:#f1f3f6;text-align:left}
-#memoria td.num{text-align:right;white-space:nowrap}
-#memoria .tot td{font-weight:700;background:#f7f8fa}
-#memoria p{margin:4px 0}
-.pg-sp{display:none}#memoria table.pg,#memoria table.pg>*>tr>td{border:0;padding:0;min-width:0}
+#memoria{overflow-x:auto;background:#fff;color:#1b1f24;border:1px solid var(--line);border-radius:12px;padding:32px;font-size:13px;line-height:1.45}
+#memoria p{margin:3px 0}
+.mc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid #14213d;padding-bottom:8px;margin-bottom:14px}
+.mc-head h2{margin:0;font-size:18px;color:#14213d}
+.mc-head .proc{font-size:14px;margin-top:2px}
+.mc-head .meta{text-align:right;font-size:12px;color:#4a5260;white-space:nowrap}
+.mc-head .meta b{display:block;font-size:14px;color:#1b1f24}
+.mc-top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.mc-crit{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:0}
+.mc-crit dt{font-weight:600;color:#14213d}.mc-crit dd{margin:0}
+.mc-res{border:1.5px solid #14213d;border-radius:6px;padding:10px 12px}
+.mc-res div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.mc-res span:last-child{white-space:nowrap}
+.mc-res .tt{border-top:1.5px solid #14213d;margin-top:6px;padding-top:6px;font-weight:700;font-size:15px}
+#memoria h4{margin:20px 0 6px;font-size:13.5px;color:#14213d;break-after:avoid}
+.mc-t tr{break-inside:avoid}
+#memoria .nota{font-size:11.5px;color:#4a5260;margin-top:5px}
+.mc-t{width:100%;border-collapse:collapse;font-size:12px;min-width:600px}
+.mc-t th{background:#eef1f5;font-weight:600;font-size:11.5px;text-align:left;padding:5px 6px;white-space:nowrap;border-bottom:1px solid #b8c0cc}
+.mc-t td{padding:4px 6px;border-bottom:1px solid #e1e5eb;white-space:nowrap}
+.mc-t td.txt{white-space:normal}
+.mc-t .num{text-align:right}
+.mc-t tbody tr:nth-child(even) td{background:#f8f9fb}
+
+.mc-t tr.tot td{font-weight:700;background:#eef1f5;border-top:1.5px solid #14213d;border-bottom:0}
+.mc-t.idx{font-size:11px;min-width:520px}.mc-t.idx td,.mc-t.idx th{padding:2px 6px}
+.mc-t.idx td.sep,.mc-t.idx th.sep{border-left:1px solid #c9ced6}
+@media(max-width:700px){.mc-top{grid-template-columns:1fr}}
 @media(max-width:900px){.res{grid-template-columns:1fr}}
 @media(max-width:600px){#memoria{padding:16px}}
 @media print{
  body{background:#fff}header,.banner,aside,.tabs,.titulo,.noprint,.aviso{display:none!important}
  .wrap{display:block}main{padding:0}#memoria{border:0;padding:0}
  @page{margin:0}
- #memoria{padding:0 14mm!important}
- .pg-sp{display:block!important;height:14mm}
- #memoria table{min-width:0}
+ #memoria{overflow:visible;border-radius:0;padding:14mm 14mm!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+ .mc-t{min-width:0!important}
 }
 </style>
 
-<script src="calc.js?v=20261205d"></script>
+<script src="calc.js?v=20261205f"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -465,38 +483,47 @@ function memoria(p, r) {
   r.linhas.forEach((l) => l.mesesIndice.forEach((x) => meses.set(x.m, x)));
   r.despesas.forEach((d) => Calc.fator(d.data, r.dataCalculo, critParaCalc(p).criterio.indices, indices).meses.forEach((x) => meses.set(x.m, x)));
   const mesesOrd = [...meses.values()].sort((a, b) => a.m.localeCompare(b.m));
-  const per = (l) => {
-    if (!l.mesesIndice.length) return '—';
-    const g = [];
-    l.mesesIndice.forEach((x) => { const u = g[g.length - 1]; if (u && u.i === x.indice) u.fim = x.m; else g.push({i: x.indice, ini: x.m, fim: x.m}); });
-    return g.map((x) => (INDS[x.i] || x.i) + ' ' + Calc.fmtYm(x.ini) + ' a ' + Calc.fmtYm(x.fim)).join('<br>');
-  };
-  return '<div id="memoria"><table class="pg"><thead><tr><td><div class="pg-sp"></div></td></tr></thead><tfoot><tr><td><div class="pg-sp"></div></td></tr></tfoot><tbody><tr><td>' +
-    '<h2>Memória de cálculo — atualização do débito</h2>' +
-    '<p><b>Processo:</b> ' + esc(p.numero || '—') + (p.partes ? ' · <b>Partes:</b> ' + esc(p.partes) : '') + '</p>' +
-    '<p><b>Origem:</b> ' + esc(ORIGENS[p.origem] || '') + ' · <b>Data-base do cálculo:</b> ' + dBR(r.dataCalculo) + '</p>' +
-    '<h4>Critérios</h4>' +
-    '<p><b>Fonte:</b> ' + esc(c.fonte) + '</p>' +
-    '<p><b>Correção monetária:</b> ' + esc(descRegras(r.regras)) + ' — variação mensal acumulada do mês do vencimento até o mês anterior ao da data-base (fonte dos índices: Banco Central do Brasil, SGS).</p>' +
-    '<p><b>Juros de mora:</b> ' + num(r.taxaJuros) + '% ao mês, simples, pro rata die (dias/30), desde o vencimento, sobre o principal corrigido.</p>' +
-    '<p><b>Multa contratual:</b> ' + num(r.taxaMulta) + '% sobre o principal corrigido.</p>' +
-    (c.obs ? '<p><b>Observações:</b> ' + esc(c.obs) + '</p>' : '') +
-    '<p>Cálculo feito desde a origem, parcela a parcela. Não há incidência de juros sobre juros, multa ou honorários.</p>' +
-    '<h4>Parcelas</h4><table><thead><tr><th>Doc.</th><th>Vencimento</th><th>Valor original</th>' + (r.imputacoes.length ? '<th>Saldo após pagamentos</th>' : '') + '<th>Período do índice</th><th>Fator</th><th>Principal corrigido</th><th>Dias</th><th>Juros</th><th>Multa</th><th>Total</th></tr></thead><tbody>' +
-    r.linhas.map((l) => '<tr><td>' + esc(l.doc || l.descricao) + '</td><td>' + dBR(l.vencimento) + '</td><td class="num">' + num(l.valorOriginal) + '</td>' + (r.imputacoes.length ? '<td class="num">' + num(l.saldoNominal) + '</td>' : '') + '<td>' + per(l) + '</td><td class="num">' + num(l.fator, 6) + '</td><td class="num">' + num(l.principal) + '</td><td class="num">' + l.dias + '</td><td class="num">' + num(l.juros) + '</td><td class="num">' + num(l.multa) + '</td><td class="num">' + num(l.total) + '</td></tr>').join('') +
-    '<tr class="tot"><td colspan="2">Subtotal</td><td class="num">' + num(t.valorOriginal) + '</td>' + (r.imputacoes.length ? '<td></td>' : '') + '<td></td><td></td><td class="num">' + num(t.principal) + '</td><td></td><td class="num">' + num(t.juros) + '</td><td class="num">' + num(t.multa) + '</td><td class="num">' + num(t.debito) + '</td></tr></tbody></table>' +
-    (r.imputacoes.length ? '<h4>Pagamentos e imputação (art. 354 CC)</h4><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Em juros</th><th>Em multa</th><th>No principal</th><th>Excedente</th></tr></thead><tbody>' + r.imputacoes.map((x) => '<tr><td>' + dBR(x.data) + '</td><td>' + esc(x.descricao) + '</td><td class="num">' + num(x.valor) + '</td><td class="num">' + num(x.juros) + '</td><td class="num">' + num(x.multa) + '</td><td class="num">' + num(x.principal) + '</td><td class="num">' + num(x.sobra) + '</td></tr>').join('') + '</tbody></table><p>O saldo de cada parcela após os pagamentos está em valores da data de vencimento; a correção é aplicada sobre ele.</p>' : '') +
-    (r.despesas.length ? '<h4>Despesas reembolsáveis (somente correção)</h4><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Fator</th><th>Corrigido</th></tr></thead><tbody>' + r.despesas.map((d) => '<tr><td>' + dBR(d.data) + '</td><td>' + esc(d.descricao) + '</td><td class="num">' + num(d.valor) + '</td><td class="num">' + num(d.fator, 6) + '</td><td class="num">' + num(d.corrigido) + '</td></tr>').join('') + '</tbody></table>' : '') +
-    (r.acrescimos.length ? '<h4>Acréscimos (sobre o débito de R$ ' + num(t.debito) + ')</h4><table><thead><tr><th>Descrição</th><th>Fonte</th><th>%</th><th>Valor</th></tr></thead><tbody>' + r.acrescimos.map((a) => '<tr><td>' + esc(a.descricao) + '</td><td>' + esc(a.fonte) + '</td><td class="num">' + num(a.percentual) + '</td><td class="num">' + num(a.valor) + '</td></tr>').join('') + '</tbody></table>' : '') +
-    '<h4>Resumo</h4><table><tbody>' +
-    '<tr><td>Principal corrigido</td><td class="num">' + num(t.principal) + '</td></tr><tr><td>Juros de mora</td><td class="num">' + num(t.juros) + '</td></tr><tr><td>Multa contratual</td><td class="num">' + num(t.multa) + '</td></tr>' +
-    (t.despesas ? '<tr><td>Despesas corrigidas</td><td class="num">' + num(t.despesas) + '</td></tr>' : '') +
-    r.acrescimos.map((a) => '<tr><td>' + esc(a.descricao) + '</td><td class="num">' + num(a.valor) + '</td></tr>').join('') +
-    (t.credito ? '<tr><td>Pagamento excedente (abatido)</td><td class="num">−' + num(t.credito) + '</td></tr>' : '') +
-    '<tr class="tot"><td>Total devido em ' + dBR(r.dataCalculo) + '</td><td class="num">R$ ' + num(t.total) + '</td></tr></tbody></table>' +
-    (r.avisos.length ? '<p><b>Observações:</b> ' + r.avisos.map(esc).join(' ') + '</p>' : '') +
-    (mesesOrd.length ? '<h4>Índices aplicados (variação mensal %)</h4><table><thead><tr><th>Mês</th><th>Índice</th><th>Variação</th><th>Mês</th><th>Índice</th><th>Variação</th><th>Mês</th><th>Índice</th><th>Variação</th></tr></thead><tbody>' + chunk(mesesOrd, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td>' + Calc.fmtYm(g[i].m) + '</td><td>' + (INDS[g[i].indice] || g[i].indice) + '</td><td class="num">' + num(g[i].v) + '</td>' : '<td></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' : '') +
-    '</td></tr></tbody></table></div>';
+  const ultimoMes = mesesOrd.length ? Calc.fmtYm(mesesOrd[mesesOrd.length - 1].m) : '';
+  // períodos efetivamente aplicados, por índice (ex.: INPC 05/2017 a 08/2024; IPCA 09/2024 a 10/2026)
+  const blocos = [];
+  mesesOrd.forEach((x) => { const u = blocos[blocos.length - 1]; if (u && u.i === x.indice) u.fim = x.m; else blocos.push({i: x.indice, ini: x.m, fim: x.m}); });
+  const periodos = blocos.map((b) => (INDS[b.i] || b.i) + ' de ' + Calc.fmtYm(b.ini) + ' a ' + Calc.fmtYm(b.fim)).join('; ');
+  const sald = r.imputacoes.length;
+  const linhaRes = (rot, v, neg) => '<div><span>' + rot + '</span><span>' + (neg ? '−' : '') + 'R$ ' + num(v) + '</span></div>';
+
+  return '<div id="memoria">' +
+    '<div class="mc-head"><div><h2>Memória de cálculo</h2><div class="proc"><b>Processo ' + esc(p.numero || '—') + '</b>' + (p.partes ? ' · ' + esc(p.partes) : '') + '</div><div style="font-size:12px;color:#4a5260">' + esc(ORIGENS[p.origem] || '') + '</div></div>' +
+    '<div class="meta">Débito atualizado até<b>' + dBR(r.dataCalculo) + '</b></div></div>' +
+
+    '<div class="mc-top"><dl class="mc-crit">' +
+    '<dt>Fonte</dt><dd>' + esc(c.fonte) + '</dd>' +
+    '<dt>Correção</dt><dd>' + esc(descRegras(r.regras)) + '. Variação mensal acumulada, do mês do vencimento ao mês anterior à data-base' + (ultimoMes ? ' (último índice aplicado: ' + ultimoMes + ')' : '') + '. Índices do Banco Central do Brasil (SGS).</dd>' +
+    '<dt>Juros de mora</dt><dd>' + num(r.taxaJuros) + '% ao mês, simples, pro rata die (dias/30), desde cada vencimento, sobre o principal corrigido.</dd>' +
+    '<dt>Multa</dt><dd>' + num(r.taxaMulta) + '% sobre o principal corrigido.</dd>' +
+    (r.acrescimos.length ? '<dt>Acréscimos</dt><dd>Sobre o débito (principal corrigido + juros + multa), sem incidência recíproca.</dd>' : '') +
+    (c.obs ? '<dt>Observações</dt><dd>' + esc(c.obs) + '</dd>' : '') +
+    '</dl>' +
+    '<div class="mc-res">' +
+    linhaRes('Valor original', t.valorOriginal) + linhaRes('Principal corrigido', t.principal) + linhaRes('Juros de mora', t.juros) + linhaRes('Multa contratual', t.multa) +
+    (t.despesas ? linhaRes('Despesas corrigidas', t.despesas) : '') +
+    r.acrescimos.map((a) => linhaRes(esc(a.descricao) + ' (' + num(a.percentual) + '%)', a.valor)).join('') +
+    (t.credito ? linhaRes('Pagamento excedente', t.credito, true) : '') +
+    '<div class="tt"><span>Total devido</span><span>R$ ' + num(t.total) + '</span></div></div></div>' +
+
+    '<h4>Parcelas (' + r.linhas.length + ')</h4><table class="mc-t"><thead><tr><th>Documento</th><th>Vencimento</th><th class="num">Valor original</th>' + (sald ? '<th class="num">Saldo*</th>' : '') + '<th class="num">Fator</th><th class="num">Principal corrigido</th><th class="num">Dias</th><th class="num">Juros</th><th class="num">Multa</th><th class="num">Total</th></tr></thead><tbody>' +
+    r.linhas.map((l) => '<tr><td>' + esc(l.doc || l.descricao || '—') + '</td><td>' + dBR(l.vencimento) + '</td><td class="num">' + num(l.valorOriginal) + '</td>' + (sald ? '<td class="num">' + num(l.saldoNominal) + '</td>' : '') + '<td class="num">' + num(l.fator, 6) + '</td><td class="num">' + num(l.principal) + '</td><td class="num">' + l.dias + '</td><td class="num">' + num(l.juros) + '</td><td class="num">' + num(l.multa) + '</td><td class="num">' + num(l.total) + '</td></tr>').join('') +
+    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + num(t.valorOriginal) + '</td>' + (sald ? '<td></td>' : '') + '<td></td><td class="num">' + num(t.principal) + '</td><td></td><td class="num">' + num(t.juros) + '</td><td class="num">' + num(t.multa) + '</td><td class="num">' + num(t.debito) + '</td></tr></tbody></table>' +
+    (periodos ? '<p class="nota">Fator: ' + esc(periodos) + ', a partir do mês de vencimento de cada parcela.' + (sald ? ' *Saldo do principal após os pagamentos, em valores da data de vencimento.' : '') + '</p>' : '') +
+
+    (sald ? '<h4>Pagamentos e imputação (art. 354 do CC)</h4><table class="mc-t"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th class="num">Em juros</th><th class="num">Em multa</th><th class="num">No principal</th><th class="num">Excedente</th></tr></thead><tbody>' + r.imputacoes.map((x) => '<tr><td>' + dBR(x.data) + '</td><td class="txt">' + esc(x.descricao) + '</td><td class="num">' + num(x.valor) + '</td><td class="num">' + num(x.juros) + '</td><td class="num">' + num(x.multa) + '</td><td class="num">' + num(x.principal) + '</td><td class="num">' + num(x.sobra) + '</td></tr>').join('') + '</tbody></table>' : '') +
+    (r.despesas.length ? '<h4>Despesas reembolsáveis (somente correção)</h4><table class="mc-t"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th class="num">Fator</th><th class="num">Corrigido</th></tr></thead><tbody>' + r.despesas.map((d) => '<tr><td>' + dBR(d.data) + '</td><td class="txt">' + esc(d.descricao) + '</td><td class="num">' + num(d.valor) + '</td><td class="num">' + num(d.fator, 6) + '</td><td class="num">' + num(d.corrigido) + '</td></tr>').join('') + '</tbody></table>' : '') +
+    (r.acrescimos.length ? '<h4>Acréscimos sobre o débito de R$ ' + num(t.debito) + '</h4><table class="mc-t"><thead><tr><th>Descrição</th><th>Fonte</th><th class="num">%</th><th class="num">Valor</th></tr></thead><tbody>' + r.acrescimos.map((a) => '<tr><td class="txt">' + esc(a.descricao) + '</td><td class="txt">' + esc(a.fonte) + '</td><td class="num">' + num(a.percentual) + '</td><td class="num">' + num(a.valor) + '</td></tr>').join('') + '</tbody></table>' : '') +
+    (r.avisos.length ? '<p class="nota" style="margin-top:12px"><b>Observação:</b> ' + r.avisos.map(esc).join(' ') + '</p>' : '') +
+
+    (mesesOrd.length ? '<h4>Índices aplicados (variação mensal, %)</h4><table class="mc-t idx"><thead><tr>' + [0, 1, 2].map((i) => '<th' + (i ? ' class="sep"' : '') + '>Mês</th><th>Índice</th><th class="num">%</th>').join('') + '</tr></thead><tbody>' +
+      chunk(mesesOrd, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td' + (i ? ' class="sep"' : '') + '>' + Calc.fmtYm(g[i].m) + '</td><td>' + (INDS[g[i].indice] || g[i].indice) + '</td><td class="num">' + num(g[i].v) + '</td>' : '<td' + (i ? ' class="sep"' : '') + '></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' : '') +
+    '<p class="nota" style="margin-top:14px">Cálculo feito desde a origem, parcela a parcela, sem juros sobre juros, multa ou honorários. Elaborado em ' + dBR(hoje()) + '.</p>' +
+    '</div>';
 }
 function chunk(a, n) { const out = [], rows = Math.ceil(a.length / n); for (let i = 0; i < rows; i++) out.push([a[i], a[i + rows], a[i + 2 * rows]]); return out; }
 
