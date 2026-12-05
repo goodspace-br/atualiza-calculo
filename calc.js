@@ -178,5 +178,44 @@
     return { dataCalculo, linhas, imputacoes, despesas: desp, acrescimos: acres, totais: tot, avisos: [...avisos], regras, taxaJuros: taxaJ * 100, taxaMulta: taxaM * 100 };
   }
 
-  return { calcular, fator, regraDoMes, days, r2, fmtYm };
+  /*
+   * Lê o texto copiado do relatório "Inadimplentes por aluno". Analisa o texto inteiro
+   * (não linha a linha), porque ao copiar de PDF um registro costuma quebrar em várias
+   * linhas. Cada registro é uma data seguida de um valor; o documento é o último número
+   * longo antes dela; o código da parcela (ex.: 7/2017/1) é associado pela ordem.
+   * Também lê os totais do relatório para conferência.
+   */
+  function lerRelatorio(texto) {
+    const t = String(texto || '').replace(/ /g, ' ');
+    const br = (s) => Number(s.replace(/\./g, '').replace(',', '.'));
+    const regs = [];
+    const reData = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,3}(?:\.\d{3})*,\d{2})/g;
+    let m;
+    while ((m = reData.exec(t))) regs.push({ ini: m.index, fim: reData.lastIndex, vencimento: m[3] + '-' + m[2] + '-' + m[1], valor: br(m[4]) });
+
+    const docs = [];
+    const reDoc = /(^|\s)(\d{6,9})(?=\s)/g;
+    while ((m = reDoc.exec(t))) docs.push({ pos: m.index + m[1].length, v: m[2] });
+    regs.forEach((r, i) => {
+      const de = i ? regs[i - 1].fim : 0;
+      const cand = docs.filter((d) => d.pos >= de && d.pos < r.ini);
+      r.doc = cand.length ? cand[cand.length - 1].v : '';
+    });
+
+    const codigos = [];
+    const reCod = /(^|[\s(])(\d{1,3}\/\d{4}\/\d{1,2})(?=[\s)]|$)/g;
+    while ((m = reCod.exec(t))) codigos.push(m[2]);
+    if (codigos.length === regs.length) regs.forEach((r, i) => (r.descricao = 'Parcela ' + codigos[i]));
+    else regs.forEach((r) => (r.descricao = ''));
+
+    const tl = t.match(/per[ií]odo\s+L[ií]quido:?\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    const tq = t.match(/T[ií]tulos\s+a\s+receber\s+no\s+per[ií]odo:?\s*(\d+)/i);
+    return {
+      parcelas: regs.map(({ doc, descricao, vencimento, valor }) => ({ doc, descricao, vencimento, valor })),
+      totalRelatorio: tl ? br(tl[1]) : null,
+      qtdRelatorio: tq ? Number(tq[1]) : null,
+    };
+  }
+
+  return { calcular, fator, regraDoMes, days, r2, fmtYm, lerRelatorio };
 });

@@ -316,9 +316,9 @@ function telaParcelas(p) {
     '<div class="scroll"><table class="tbl"><thead><tr><th>Documento</th><th>Descrição</th><th>Vencimento</th><th class="num">Valor original (R$)</th><th></th></tr></thead><tbody>' +
     (p.parcelas.length ? p.parcelas.map((x, i) => '<tr><td><input data-pi="' + i + '" data-pk="doc" value="' + esc(x.doc) + '" style="width:110px"></td><td><input data-pi="' + i + '" data-pk="descricao" value="' + esc(x.descricao) + '"></td><td><input type="date" data-pi="' + i + '" data-pk="vencimento" value="' + esc(x.vencimento) + '" style="width:160px"></td><td><input data-pi="' + i + '" data-pk="valor" inputmode="decimal" value="' + esc(x.valor === '' ? '' : num(x.valor)) + '" style="width:130px;text-align:right"></td><td class="num"><button class="btn sm del" data-pdel="' + i + '">Remover</button></td></tr>').join('') : '<tr><td colspan="5" class="vazio">Nenhuma parcela. Adicione abaixo ou importe do relatório.</td></tr>') +
     '</tbody></table></div>' +
-    '<div class="row"><button class="btn sm" id="bAddP">+ Parcela</button><span class="hint" style="margin:0 0 0 auto">' + p.parcelas.length + ' parcela(s) · ' + brl(soma) + '</span></div></div>' +
+    '<div class="row"><button class="btn sm" id="bAddP">+ Parcela</button>' + (p.parcelas.length ? '<button class="btn sm del" id="bLimparP">Remover todas</button>' : '') + '<span class="hint" style="margin:0 0 0 auto">' + p.parcelas.length + ' parcela(s) · ' + brl(soma) + '</span></div></div>' +
     '<div class="card"><h3>Importar do relatório da instituição</h3>' +
-    campo('Cole aqui as linhas do relatório "Inadimplentes por aluno"', '<textarea id="colar" placeholder="8991749  NOME ...  16/03/2020  922,00  1.104,86"></textarea>', 'Cada linha precisa ter a data de vencimento seguida do valor. Usa-se o primeiro valor após a data (valor líquido); o "corrigido" da instituição é ignorado.') +
+    campo('Cole aqui as linhas do relatório "Inadimplentes por aluno"', '<textarea id="colar" placeholder="8991749  NOME ...  16/03/2020  922,00  1.104,86"></textarea>', 'Pode colar o relatório inteiro, inclusive as linhas de total, para a ferramenta conferir a quantidade e a soma. Usa-se o valor líquido; o "corrigido" da instituição é ignorado. Parcelas já cadastradas não são duplicadas.') +
     '<div class="row"><button class="btn sm pri" id="bImp">Ler linhas</button><span id="impMsg" class="hint" style="margin:0"></span></div></div>';
 
   document.querySelectorAll('[data-pi]').forEach((el) => el.onchange = () => {
@@ -329,18 +329,27 @@ function telaParcelas(p) {
   document.querySelectorAll('[data-pdel]').forEach((el) => el.onclick = () => { p.parcelas.splice(+el.dataset.pdel, 1); salvar(); render(); });
   $('#bAddP').onclick = () => { p.parcelas.push({id: uid(), doc: '', descricao: '', vencimento: '', valor: ''}); salvar(); render(); };
   $('#bImp').onclick = () => {
-    const linhas = $('#colar').value.split(/\n/);
-    const novas = [];
-    for (const l of linhas) {
-      const m = l.match(/(\d{2})\/(\d{2})\/(\d{4})\s+([\d.]+,\d{2})/);
-      if (!m) continue;
-      const doc = (l.match(/^\s*(\d{4,})/) || [])[1] || '';
-      const desc = (l.match(/(\d+\/\d{4}\/\d+|\d+\/\d{4})(?!\/)/) || [])[1] || '';
-      novas.push({id: uid(), doc, descricao: desc ? 'Parcela ' + desc : '', vencimento: m[3] + '-' + m[2] + '-' + m[1], valor: parseBR(m[4])});
-    }
-    if (!novas.length) { $('#impMsg').textContent = 'Nenhuma linha reconhecida.'; return; }
-    p.parcelas.push(...novas); salvar(); render();
+    const r = Calc.lerRelatorio($('#colar').value);
+    if (!r.parcelas.length) { $('#impMsg').innerHTML = '<span class="pz venc">Nenhuma parcela reconhecida. Confira se o texto tem a data de vencimento seguida do valor.</span>'; return; }
+    const chave = (x) => (x.doc ? 'd' + x.doc : 'v' + x.vencimento + '|' + Number(x.valor).toFixed(2));
+    const existentes = new Set(p.parcelas.map(chave));
+    const novas = r.parcelas.filter((x) => !existentes.has(chave(x)));
+    const repetidas = r.parcelas.length - novas.length;
+    const soma = Calc.r2(r.parcelas.reduce((s, x) => s + x.valor, 0));
+    const msgs = [r.parcelas.length + ' parcela(s) lida(s), somando ' + brl(soma) + '.'];
+    let ok = true;
+    if (r.qtdRelatorio !== null && r.qtdRelatorio !== r.parcelas.length) { ok = false; msgs.push('O relatório indica ' + r.qtdRelatorio + ' título(s).'); }
+    if (r.totalRelatorio !== null && Math.abs(r.totalRelatorio - soma) > 0.005) { ok = false; msgs.push('O total líquido do relatório é ' + brl(r.totalRelatorio) + '.'); }
+    if (ok && (r.qtdRelatorio !== null || r.totalRelatorio !== null)) msgs.push('Confere com os totais do relatório.');
+    if (r.qtdRelatorio === null && r.totalRelatorio === null) msgs.push('Copie também as linhas de total do relatório para a ferramenta conferir.');
+    if (repetidas) msgs.push(repetidas + ' já estava(m) cadastrada(s) e não foi(ram) duplicada(s).');
+    if (!ok) msgs.push('Revise a lista antes de calcular.');
+    p.parcelas.push(...novas.map((x) => ({id: uid(), ...x})));
+    p.parcelas.sort((a, b) => (a.vencimento || '9').localeCompare(b.vencimento || '9'));
+    salvar(); render();
+    $('#impMsg').innerHTML = '<span class="pz ' + (ok ? 'ok' : 'venc') + '">' + msgs.map(esc).join(' ') + '</span>';
   };
+  const bl = $('#bLimparP'); if (bl) bl.onclick = () => { if (confirm('Remover todas as parcelas deste processo?')) { p.parcelas = []; salvar(); render(); } };
 }
 
 function lista(p, chave, titulo, colunas, vazio) {
