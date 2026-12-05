@@ -136,7 +136,7 @@ label.f textarea{min-height:80px;resize:vertical}
 }
 </style>
 
-<script src="calc.js?v=20261205c"></script>
+<script src="calc.js?v=20261205d"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -465,7 +465,12 @@ function memoria(p, r) {
   r.linhas.forEach((l) => l.mesesIndice.forEach((x) => meses.set(x.m, x)));
   r.despesas.forEach((d) => Calc.fator(d.data, r.dataCalculo, critParaCalc(p).criterio.indices, indices).meses.forEach((x) => meses.set(x.m, x)));
   const mesesOrd = [...meses.values()].sort((a, b) => a.m.localeCompare(b.m));
-  const per = (l) => l.mesesIndice.length ? Calc.fmtYm(l.mesesIndice[0].m) + ' a ' + Calc.fmtYm(l.mesesIndice[l.mesesIndice.length - 1].m) : '—';
+  const per = (l) => {
+    if (!l.mesesIndice.length) return '—';
+    const g = [];
+    l.mesesIndice.forEach((x) => { const u = g[g.length - 1]; if (u && u.i === x.indice) u.fim = x.m; else g.push({i: x.indice, ini: x.m, fim: x.m}); });
+    return g.map((x) => (INDS[x.i] || x.i) + ' ' + Calc.fmtYm(x.ini) + ' a ' + Calc.fmtYm(x.fim)).join('<br>');
+  };
   return '<div id="memoria"><table class="pg"><thead><tr><td><div class="pg-sp"></div></td></tr></thead><tfoot><tr><td><div class="pg-sp"></div></td></tr></tfoot><tbody><tr><td>' +
     '<h2>Memória de cálculo — atualização do débito</h2>' +
     '<p><b>Processo:</b> ' + esc(p.numero || '—') + (p.partes ? ' · <b>Partes:</b> ' + esc(p.partes) : '') + '</p>' +
