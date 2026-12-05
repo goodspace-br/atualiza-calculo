@@ -136,7 +136,7 @@ label.f textarea{min-height:80px;resize:vertical}
 }
 </style>
 
-<script src="calc.js"></script>
+<script src="calc.js?v=20261205c"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -329,6 +329,7 @@ function telaParcelas(p) {
   document.querySelectorAll('[data-pdel]').forEach((el) => el.onclick = () => { p.parcelas.splice(+el.dataset.pdel, 1); salvar(); render(); });
   $('#bAddP').onclick = () => { p.parcelas.push({id: uid(), doc: '', descricao: '', vencimento: '', valor: ''}); salvar(); render(); };
   $('#bImp').onclick = () => {
+    if (typeof Calc.lerRelatorio !== 'function') { $('#impMsg').innerHTML = '<span class="pz venc">O navegador está com uma versão antiga do arquivo de cálculo. Recarregue a página com Ctrl+F5.</span>'; return; }
     const r = Calc.lerRelatorio($('#colar').value);
     const diag = r.problemas.length ? '<div class="aviso" style="margin-top:10px"><b>Não consegui ler ' + r.problemas.length + ' registro(s):</b><br>' + r.problemas.map((x) => 'Documento ' + esc(x.doc) + ': <code>' + esc(x.trecho) + '</code>').join('<br>') + '<br>Cadastre esses à mão com "+ Parcela" ou me envie esse texto para ajustar a leitura.</div>' : '';
     if (!r.parcelas.length) { $('#impMsg').innerHTML = '<span class="pz venc">Nenhuma parcela reconhecida. Confira se o texto tem a data de vencimento seguida do valor.</span>' + diag; return; }
