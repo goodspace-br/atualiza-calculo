@@ -186,35 +186,69 @@
    * Também lê os totais do relatório para conferência.
    */
   function lerRelatorio(texto) {
-    const t = String(texto || '').replace(/ /g, ' ');
-    const br = (s) => Number(s.replace(/\./g, '').replace(',', '.'));
-    const regs = [];
-    const reData = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,3}(?:\.\d{3})*,\d{2})/g;
-    let m;
-    while ((m = reData.exec(t))) regs.push({ ini: m.index, fim: reData.lastIndex, vencimento: m[3] + '-' + m[2] + '-' + m[1], valor: br(m[4]) });
-
-    const docs = [];
-    const reDoc = /(^|\s)(\d{6,9})(?=\s)/g;
-    while ((m = reDoc.exec(t))) docs.push({ pos: m.index + m[1].length, v: m[2] });
-    regs.forEach((r, i) => {
-      const de = i ? regs[i - 1].fim : 0;
-      const cand = docs.filter((d) => d.pos >= de && d.pos < r.ini);
-      r.doc = cand.length ? cand[cand.length - 1].v : '';
-    });
-
-    const codigos = [];
-    const reCod = /(^|[\s(])(\d{1,3}\/\d{4}\/\d{1,2})(?=[\s)]|$)/g;
-    while ((m = reCod.exec(t))) codigos.push(m[2]);
-    if (codigos.length === regs.length) regs.forEach((r, i) => (r.descricao = 'Parcela ' + codigos[i]));
-    else regs.forEach((r) => (r.descricao = ''));
-
-    const tl = t.match(/per[ií]odo\s+L[ií]quido:?\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
-    const tq = t.match(/T[ií]tulos\s+a\s+receber\s+no\s+per[ií]odo:?\s*(\d+)/i);
-    return {
-      parcelas: regs.map(({ doc, descricao, vencimento, valor }) => ({ doc, descricao, vencimento, valor })),
-      totalRelatorio: tl ? br(tl[1]) : null,
-      qtdRelatorio: tq ? Number(tq[1]) : null,
+    const t = String(texto || '').replace(/[ \t]/g, ' ').replace(/\r/g, '');
+    const br = (v) => {
+      v = v.replace(/\s/g, '');
+      const m = v.match(/^(\d{1,3}(?:[.]\d{3})*|\d+)[,.](\d{2})$/);
+      return m ? Number(m[1].replace(/\./g, '') + '.' + m[2]) : NaN;
     };
+    // Data tolerante a espaços e ruído do reconhecimento de texto (ex.: 10 /06/2017).
+    const DATA = /(\d{2})\s?[\/.-]\s?(\d{2})\s?[\/.-]\s?(\d{4})/g;
+    const VALOR = /\d{1,3}(?:\.\d{3})*,\d{2}|\d+\.\d{2}(?!\d)/g;
+    const COD = /(^|[\s(])(\d{1,3}\/\d{4}\/\d{1,2})(?=[\s).,;]|$)/;
+
+    function lerTrecho(seg) {
+      DATA.lastIndex = 0;
+      let d, achou = null;
+      while ((d = DATA.exec(seg))) {
+        const dd = +d[1], mm = +d[2];
+        if (dd < 1 || dd > 31 || mm < 1 || mm > 12) continue;
+        VALOR.lastIndex = DATA.lastIndex;
+        const v = VALOR.exec(seg);
+        // o valor precisa vir logo depois da data (até 40 caracteres, sem outra data no meio)
+        if (v && v.index - DATA.lastIndex <= 40 && !/\d{2}\/\d{2}\/\d{4}/.test(seg.slice(DATA.lastIndex, v.index))) {
+          achou = { vencimento: d[3] + '-' + d[2] + '-' + d[1], valor: br(v[0]) };
+          break;
+        }
+      }
+      const c = seg.match(COD);
+      return { achou, codigo: c ? c[2] : '' };
+    }
+
+    // 1) Registros separados pelo número do documento (número longo seguido de nome).
+    const docs = [];
+    const reDoc = /(^|\s)(\d{6,9})\s+(?=[A-Za-zÀ-ÿ])/g;
+    let m;
+    while ((m = reDoc.exec(t))) docs.push({ pos: m.index + m[1].length, v: m[2] });
+    const fimDados = (() => { const k = t.search(/Total\s+(em|de\s+T[ií]tulos|Geral)/i); return k < 0 ? t.length : k; })();
+
+    const parcelas = [], problemas = [];
+    if (docs.length) {
+      docs.forEach((d, i) => {
+        if (d.pos >= fimDados) return;
+        const fim = Math.min(i + 1 < docs.length ? docs[i + 1].pos : t.length, fimDados);
+        const seg = t.slice(d.pos, fim);
+        const r = lerTrecho(seg);
+        if (r.achou && !isNaN(r.achou.valor)) parcelas.push({ doc: d.v, descricao: r.codigo ? 'Parcela ' + r.codigo : '', ...r.achou });
+        else problemas.push({ doc: d.v, trecho: seg.trim().replace(/\s+/g, ' ').slice(0, 160) });
+      });
+    } else {
+      // 2) Sem números de documento: cada data seguida de valor é uma parcela.
+      const corpo = t.slice(0, fimDados);
+      DATA.lastIndex = 0;
+      let d;
+      const marcas = [];
+      while ((d = DATA.exec(corpo))) marcas.push(d.index);
+      marcas.forEach((ini, i) => {
+        const seg = corpo.slice(ini, i + 1 < marcas.length ? marcas[i + 1] : corpo.length);
+        const r = lerTrecho(seg);
+        if (r.achou && !isNaN(r.achou.valor)) parcelas.push({ doc: '', descricao: r.codigo ? 'Parcela ' + r.codigo : '', ...r.achou });
+      });
+    }
+
+    const tl = t.match(/per[ií]odo\s+L[ií]quido\s*:?\s*([\d.]+,\d{2})/i);
+    const tq = t.match(/T[ií]tulos\s+a\s+receber\s+no\s+per[ií]odo\s*:?\s*(\d+)/i);
+    return { parcelas, problemas, totalRelatorio: tl ? br(tl[1]) : null, qtdRelatorio: tq ? Number(tq[1]) : null };
   }
 
   return { calcular, fator, regraDoMes, days, r2, fmtYm, lerRelatorio };

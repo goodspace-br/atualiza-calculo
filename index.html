@@ -319,7 +319,7 @@ function telaParcelas(p) {
     '<div class="row"><button class="btn sm" id="bAddP">+ Parcela</button>' + (p.parcelas.length ? '<button class="btn sm del" id="bLimparP">Remover todas</button>' : '') + '<span class="hint" style="margin:0 0 0 auto">' + p.parcelas.length + ' parcela(s) · ' + brl(soma) + '</span></div></div>' +
     '<div class="card"><h3>Importar do relatório da instituição</h3>' +
     campo('Cole aqui as linhas do relatório "Inadimplentes por aluno"', '<textarea id="colar" placeholder="8991749  NOME ...  16/03/2020  922,00  1.104,86"></textarea>', 'Pode colar o relatório inteiro, inclusive as linhas de total, para a ferramenta conferir a quantidade e a soma. Usa-se o valor líquido; o "corrigido" da instituição é ignorado. Parcelas já cadastradas não são duplicadas.') +
-    '<div class="row"><button class="btn sm pri" id="bImp">Ler linhas</button><span id="impMsg" class="hint" style="margin:0"></span></div></div>';
+    '<div class="row"><button class="btn sm pri" id="bImp">Ler linhas</button></div><div id="impMsg" class="hint"></div></div>';
 
   document.querySelectorAll('[data-pi]').forEach((el) => el.onchange = () => {
     const x = p.parcelas[+el.dataset.pi];
@@ -330,7 +330,8 @@ function telaParcelas(p) {
   $('#bAddP').onclick = () => { p.parcelas.push({id: uid(), doc: '', descricao: '', vencimento: '', valor: ''}); salvar(); render(); };
   $('#bImp').onclick = () => {
     const r = Calc.lerRelatorio($('#colar').value);
-    if (!r.parcelas.length) { $('#impMsg').innerHTML = '<span class="pz venc">Nenhuma parcela reconhecida. Confira se o texto tem a data de vencimento seguida do valor.</span>'; return; }
+    const diag = r.problemas.length ? '<div class="aviso" style="margin-top:10px"><b>Não consegui ler ' + r.problemas.length + ' registro(s):</b><br>' + r.problemas.map((x) => 'Documento ' + esc(x.doc) + ': <code>' + esc(x.trecho) + '</code>').join('<br>') + '<br>Cadastre esses à mão com "+ Parcela" ou me envie esse texto para ajustar a leitura.</div>' : '';
+    if (!r.parcelas.length) { $('#impMsg').innerHTML = '<span class="pz venc">Nenhuma parcela reconhecida. Confira se o texto tem a data de vencimento seguida do valor.</span>' + diag; return; }
     const chave = (x) => (x.doc ? 'd' + x.doc : 'v' + x.vencimento + '|' + Number(x.valor).toFixed(2));
     const existentes = new Set(p.parcelas.map(chave));
     const novas = r.parcelas.filter((x) => !existentes.has(chave(x)));
@@ -347,7 +348,7 @@ function telaParcelas(p) {
     p.parcelas.push(...novas.map((x) => ({id: uid(), ...x})));
     p.parcelas.sort((a, b) => (a.vencimento || '9').localeCompare(b.vencimento || '9'));
     salvar(); render();
-    $('#impMsg').innerHTML = '<span class="pz ' + (ok ? 'ok' : 'venc') + '">' + msgs.map(esc).join(' ') + '</span>';
+    $('#impMsg').innerHTML = '<span class="pz ' + (ok ? 'ok' : 'venc') + '">' + msgs.map(esc).join(' ') + '</span>' + diag;
   };
   const bl = $('#bLimparP'); if (bl) bl.onclick = () => { if (confirm('Remover todas as parcelas deste processo?')) { p.parcelas = []; salvar(); render(); } };
 }
