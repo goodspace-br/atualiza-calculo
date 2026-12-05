@@ -99,6 +99,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .inicio h2{color:var(--ink);font-size:28px;line-height:1.15;margin:0 0 10px}
 .titulo{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:6px}
 .titulo h2{margin:0;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
+.ultcalc{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:10px;padding:10px 14px;margin:6px 0 10px;font-size:15px}
 .aviso{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px;margin:8px 0}
 </style>
 <main id="main"></main>
@@ -154,7 +155,7 @@ label.f textarea{min-height:80px;resize:vertical}
 }
 </style>
 
-<script src="calc.js?v=20261205f"></script>
+<script src="calc.js?v=20261205g"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -186,13 +187,18 @@ const diasDesde = (s) => s ? Math.round((new Date(hoje()) - new Date(s.slice(0, 
 function carregar() {
   try { const d = JSON.parse(localStorage.getItem(LS)); if (d && Array.isArray(d.processos)) db = d; } catch (e) { banner('Não foi possível ler os dados salvos neste navegador.'); }
 }
-let tSalvar;
-function salvar() {
-  clearTimeout(tSalvar);
-  tSalvar = setTimeout(() => {
-    try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { banner('Falha ao salvar no navegador. Exporte o backup agora.'); }
-  }, 250);
+let tSalvar = null;
+function gravar() {
+  clearTimeout(tSalvar); tSalvar = null;
+  try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { banner('Falha ao salvar no navegador. Exporte o backup agora.'); }
 }
+function salvar(imediato) {
+  if (imediato) return gravar();
+  clearTimeout(tSalvar);
+  tSalvar = setTimeout(gravar, 250);
+}
+window.addEventListener('pagehide', () => { if (tSalvar) gravar(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tSalvar) gravar(); });
 function banner(t) { $('#banner').textContent = t || ''; }
 function checarBackup() {
   if (!db.processos.length) return banner('');
@@ -267,12 +273,17 @@ function render() {
     $('#bNovo2').onclick = criar;
     return;
   }
+  const ult = p.historico[p.historico.length - 1];
+  const dUlt = ult ? diasDesde(ult.dataCalculo) : 0;
   const abas = [['processo', 'Processo'], ['criterio', 'Critério'], ['parcelas', 'Parcelas (' + p.parcelas.length + ')'], ['eventos', 'Pagamentos e acréscimos'], ['calculo', 'Cálculo']];
   $('#main').innerHTML =
     '<div class="titulo"><h2>' + esc(p.numero || 'Novo processo') + '</h2><button class="btn sm del noprint" id="bExcluir">Excluir processo</button></div>' +
+    (ult ? '<div class="ultcalc noprint"><span>Último cálculo salvo: <b>' + brl(ult.total) + '</b> com data-base ' + dBR(ult.dataCalculo) + (dUlt ? ' (há ' + dUlt + (dUlt === 1 ? ' dia' : ' dias') + ')' : '') + '</span><button class="btn pri sm" id="bAtualizar">Atualizar para hoje</button></div>' : '') +
     '<div class="tabs" role="tablist">' + abas.map(([k, t]) => '<button role="tab" data-aba="' + k + '" aria-selected="' + (aba === k) + '">' + t + '</button>').join('') + '</div>' +
     '<div id="painel"></div>';
   ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo})[aba](p);
+  const ba = $('#bAtualizar');
+  if (ba) ba.onclick = () => { aba = 'calculo'; render(); const d = $('#dCalc'); if (d && d.value !== hoje()) { d.value = hoje(); calcular(p); } window.scrollTo(0, 0); };
 }
 
 function campo(label, html, hint) { return '<label class="f">' + label + html + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</label>'; }
@@ -429,6 +440,23 @@ function telaCalculo(p) {
   if (!erros.length) calcular(p);
 }
 
+const CAMPOS_SNAP = ['numero', 'partes', 'origem', 'criterio', 'parcelas', 'pagamentos', 'despesas', 'acrescimos'];
+function snapshot(p) { const o = {}; CAMPOS_SNAP.forEach((k) => (o[k] = p[k])); return JSON.parse(JSON.stringify(o)); }
+function indicesUsados(p, r) {
+  const o = {};
+  const add = (x) => { (o[x.indice] = o[x.indice] || {})[x.m] = x.v; };
+  r.linhas.forEach((l) => l.mesesIndice.forEach(add));
+  const regras = critParaCalc(p).criterio.indices;
+  (p.despesas || []).filter((d) => d.data && d.data <= r.dataCalculo).forEach((d) => Calc.fator(d.data, r.dataCalculo, regras, indices).meses.forEach(add));
+  return o;
+}
+function mudancas(p, h) {
+  if (!h || !h.snap) return [];
+  const nomes = {criterio: 'critério', parcelas: 'parcelas', pagamentos: 'pagamentos', despesas: 'despesas', acrescimos: 'acréscimos'};
+  const norm = (v) => JSON.stringify(Array.isArray(v) ? v.map(({id, ...x}) => x) : v);
+  return Object.keys(nomes).filter((k) => norm(p[k] || []) !== norm(h.snap[k] || [])).map((k) => nomes[k]);
+}
+
 function critParaCalc(p) {
   const c = p.criterio;
   return {...p, criterio: {indices: c.indices.map((r) => ({indice: r.indice, desde: r.desde || ''})), juros: parseBR(c.juros), multa: parseBR(c.multa)}};
@@ -442,7 +470,7 @@ function calcular(p) {
   const ultimo = p.historico[p.historico.length - 1];
   const partes = [['Principal corrigido', t.principal, 'var(--ink)'], ['Juros', t.juros, 'var(--acc)'], ['Multa contratual', t.multa, '#c98a1b'], ['Despesas', t.despesas, '#7a6fb0'], ['Acréscimos', t.acrescimos, '#b4532a']].filter((x) => x[1] > 0);
   const totalBar = partes.reduce((s, x) => s + x[1], 0) || 1;
-  const dif = (ref, lbl) => { if (!ref || !(Number(ref.valor) > 0)) return ''; const d = t.total - Number(ref.valor); return '<li><span>' + lbl + ' (' + dBR(ref.data) + ')</span><span>' + brl(ref.valor) + '</span></li><li><span>Diferença</span><span class="dif ' + (d > 0 ? 'down' : 'up') + '">' + (d > 0 ? '+' : '') + brl(d) + '</span></li>'; };
+  const dif = (ref, lbl) => { if (!ref || !(Number(ref.valor) > 0)) return ''; const d = t.total - Number(ref.valor); return '<li><span>' + lbl + ' (' + dBR(ref.data) + ')</span><span>' + brl(ref.valor) + '</span></li><li><span>Diferença</span><span class="dif ' + (Math.abs(d) < 0.005 ? '' : d > 0 ? 'down' : 'up') + '">' + (d > 0.005 ? '+' : '') + brl(d) + '</span></li>'; };
 
   $('#saida').innerHTML =
     (r.avisos.length ? '<div class="aviso">' + r.avisos.map(esc).join('<br>') + '</div>' : '') +
@@ -453,17 +481,38 @@ function calcular(p) {
     '<div class="row"><button class="btn pri" id="bSalvarH">Salvar no histórico</button><button class="btn" id="bPrint">Imprimir / PDF</button><button class="btn" id="bCopiar">Copiar texto</button><span id="hMsg" class="hint" style="margin:0"></span></div></div>' +
     '<div class="card"><h3>Comparação</h3><ul class="comp" style="margin:0">' +
     (ultimo ? dif({data: ultimo.dataCalculo, valor: ultimo.total}, 'Último cálculo salvo') : '<li><span>Nenhum cálculo salvo ainda.</span><span></span></li>') +
+    (ultimo && ultimo.snap ? (() => { const m = mudancas(p, ultimo); return '<li><span class="hint" style="margin:0">' + (m.length ? 'Desde o último cálculo salvo, mudou: ' + m.join(', ') + '.' : 'Os dados do processo são os mesmos do último cálculo salvo: a diferença vem só do tempo decorrido e dos índices novos.') + '</span><span></span></li>'; })() : '') +
     dif(p.valorAnterior, 'Valor apresentado anteriormente') + '</ul>' +
     '<div class="grid" style="margin-top:12px">' + campo('Valor apresentado nos autos pelo método antigo (R$)', '<input id="vaV" inputmode="decimal" value="' + esc(p.valorAnterior.valor === '' ? '' : num(p.valorAnterior.valor)) + '">') + campo('Data desse valor', '<input type="date" id="vaD" value="' + esc(p.valorAnterior.data) + '">') + '</div>' +
-    '<h3 style="margin-top:18px">Histórico</h3>' + (p.historico.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Data-base</th><th class="num">Total</th><th>Salvo em</th><th></th></tr></thead><tbody>' + p.historico.map((h, i) => '<tr><td>' + dBR(h.dataCalculo) + '</td><td class="num">' + brl(h.total) + '</td><td>' + dBR(h.salvoEm) + '</td><td class="num"><button class="btn sm del" data-hdel="' + i + '">Remover</button></td></tr>').reverse().join('') + '</tbody></table></div>' : '<p class="vazio">Vazio.</p>') + '</div></div>' +
+    '<h3 style="margin-top:18px">Histórico</h3>' + (p.historico.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Data-base</th><th class="num">Total</th><th>Salvo em</th></tr></thead><tbody>' + p.historico.map((h, i) => '<tr><td>' + dBR(h.dataCalculo) + '</td><td class="num">' + brl(h.total) + '</td><td>' + dBR(h.salvoEm) + '</td></tr><tr><td colspan="3" style="border-top:0;padding-top:0"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' + (h.snap ? '<button class="btn sm" data-hver="' + i + '">Ver / reimprimir</button>' : '') + '<button class="btn sm del" data-hdel="' + i + '">Remover</button></div></td></tr>').reverse().join('') + '</tbody></table></div>' : '<p class="vazio">Vazio.</p>') + '</div></div>' +
     memoria(p, r);
 
-  $('#bSalvarH').onclick = () => { p.historico.push({dataCalculo: data, total: t.total, salvoEm: hoje(), totais: t}); salvar(); renderLista(); calcular(p); $('#hMsg').textContent = 'Salvo.'; };
+  $('#bSalvarH').onclick = () => {
+    p.historico.push({dataCalculo: data, total: t.total, salvoEm: hoje(), totais: t, snap: snapshot(p), idx: indicesUsados(p, r)});
+    salvar(true); render();
+    const d = $('#dCalc'); if (d && d.value !== data) { d.value = data; calcular(p); }
+    $('#hMsg') && ($('#hMsg').textContent = 'Salvo no histórico.');
+  };
   $('#bPrint').onclick = () => window.print();
   $('#bCopiar').onclick = async () => { try { await navigator.clipboard.writeText($('#memoria').innerText); $('#hMsg').textContent = 'Texto copiado.'; } catch (e) { $('#hMsg').textContent = 'Não foi possível copiar.'; } };
   const va = () => { p.valorAnterior = {valor: parseBR($('#vaV').value) || '', data: $('#vaD').value}; salvar(); calcular(p); };
   $('#vaV').onchange = va; $('#vaD').onchange = va;
-  document.querySelectorAll('[data-hdel]').forEach((el) => el.onclick = () => { if (confirm('Remover este registro do histórico?')) { p.historico.splice(+el.dataset.hdel, 1); salvar(); renderLista(); calcular(p); } });
+  document.querySelectorAll('[data-hdel]').forEach((el) => el.onclick = () => { if (confirm('Remover este registro do histórico?')) { p.historico.splice(+el.dataset.hdel, 1); salvar(); render(); } });
+  document.querySelectorAll('[data-hver]').forEach((el) => el.onclick = () => verHistorico(p, p.historico[+el.dataset.hver]));
+}
+
+function verHistorico(p, h) {
+  const sp = {...h.snap, historico: [], valorAnterior: {}};
+  const r = Calc.calcular(critParaCalc(sp), h.dataCalculo, h.idx || {});
+  const confere = Math.abs(r.totais.total - h.total) < 0.005;
+  $('#saida').innerHTML =
+    '<div class="card noprint"><b>Cálculo salvo em ' + dBR(h.salvoEm) + ', com data-base ' + dBR(h.dataCalculo) + '.</b> ' +
+    (confere ? 'Reprodução exata do que foi salvo, com os dados e os índices daquele dia.' : '<span class="pz venc">Atenção: a reprodução deu ' + brl(r.totais.total) + ', diferente do total salvo (' + brl(h.total) + ').</span>') +
+    '<div class="row"><button class="btn pri" id="bPrintH">Imprimir / PDF</button><button class="btn" id="bVoltar">Voltar ao cálculo atual</button></div></div>' +
+    memoria(sp, r, {idx: h.idx || {}, elaborado: h.salvoEm});
+  $('#bPrintH').onclick = () => window.print();
+  $('#bVoltar').onclick = () => calcular(p);
+  window.scrollTo(0, 0);
 }
 
 function descRegras(regras) {
@@ -477,11 +526,12 @@ function descRegras(regras) {
 }
 function prevYm(m) { let [y, mo] = m.split('-').map(Number); mo--; if (!mo) { mo = 12; y--; } return y + '-' + String(mo).padStart(2, '0'); }
 
-function memoria(p, r) {
+function memoria(p, r, opt) {
+  opt = opt || {};
   const t = r.totais, c = p.criterio;
   const meses = new Map();
   r.linhas.forEach((l) => l.mesesIndice.forEach((x) => meses.set(x.m, x)));
-  r.despesas.forEach((d) => Calc.fator(d.data, r.dataCalculo, critParaCalc(p).criterio.indices, indices).meses.forEach((x) => meses.set(x.m, x)));
+  r.despesas.forEach((d) => Calc.fator(d.data, r.dataCalculo, critParaCalc(p).criterio.indices, opt.idx || indices).meses.forEach((x) => meses.set(x.m, x)));
   const mesesOrd = [...meses.values()].sort((a, b) => a.m.localeCompare(b.m));
   const ultimoMes = mesesOrd.length ? Calc.fmtYm(mesesOrd[mesesOrd.length - 1].m) : '';
   // períodos efetivamente aplicados, por índice (ex.: INPC 05/2017 a 08/2024; IPCA 09/2024 a 10/2026)
@@ -522,7 +572,7 @@ function memoria(p, r) {
 
     (mesesOrd.length ? '<h4>Índices aplicados (variação mensal, %)</h4><table class="mc-t idx"><thead><tr>' + [0, 1, 2].map((i) => '<th' + (i ? ' class="sep"' : '') + '>Mês</th><th>Índice</th><th class="num">%</th>').join('') + '</tr></thead><tbody>' +
       chunk(mesesOrd, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td' + (i ? ' class="sep"' : '') + '>' + Calc.fmtYm(g[i].m) + '</td><td>' + (INDS[g[i].indice] || g[i].indice) + '</td><td class="num">' + num(g[i].v) + '</td>' : '<td' + (i ? ' class="sep"' : '') + '></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' : '') +
-    '<p class="nota" style="margin-top:14px">Cálculo feito desde a origem, parcela a parcela, sem juros sobre juros, multa ou honorários. Elaborado em ' + dBR(hoje()) + '.</p>' +
+    '<p class="nota" style="margin-top:14px">Cálculo feito desde a origem, parcela a parcela, sem juros sobre juros, multa ou honorários. Elaborado em ' + dBR(opt.elaborado || hoje()) + '.</p>' +
     '</div>';
 }
 function chunk(a, n) { const out = [], rows = Math.ceil(a.length / n); for (let i = 0; i < rows; i++) out.push([a[i], a[i + rows], a[i + 2 * rows]]); return out; }
@@ -562,7 +612,7 @@ $('#bNovo').onclick = criar;
 $('#busca').oninput = renderLista;
 $('#filtroFase').onchange = renderLista;
 $('#ordem').onchange = renderLista;
-$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; render(); } };
+$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; const pp = proc(); aba = pp && pp.historico.length ? 'calculo' : 'processo'; render(); } };
 $('#main').addEventListener('click', (e) => {
   const t = e.target.closest('[data-aba]'); if (t) { aba = t.dataset.aba; render(); return; }
   if (e.target.id === 'bExcluir' && confirm('Excluir este processo? Não há como desfazer (a não ser por um backup).')) {
