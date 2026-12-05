@@ -246,7 +246,7 @@
       });
     }
 
-    const tl = t.match(/per[ií]odo\s+L[ií]quido\s*:?\s*([\d.]+,\d{2})/i);
+    const tl = t.match(/per[ií]odo\s+L[ií]quido\s*:?\s*([\d.]+,\d{2})/i) || t.match(/Acumulado\s*:?\s*L[ií]q\.?\s*:?\s*([\d.]+,\d{2})/i);
     const tq = t.match(/T[ií]tulos\s+a\s+receber\s+no\s+per[ií]odo\s*:?\s*(\d+)/i);
     return { parcelas, problemas, totalRelatorio: tl ? br(tl[1]) : null, qtdRelatorio: tq ? Number(tq[1]) : null };
   }
