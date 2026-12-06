@@ -286,7 +286,15 @@ processo = {
 
 ## 7. Interface (index.html)
 
-- Cabeçalho: status dos índices (último mês de cada série), exportar/importar backup.
+- Nome exibido: **Cobrança Judicial** (subtítulo "Processos · cálculos · petições · intimações"),
+  desde 06/12/2026 — a ferramenta deixou de ser só de cálculo. O endereço/repositório continua
+  `atualiza-calculo`. Clicar no nome volta à página inicial.
+- Cabeçalho **fixo** (`position:sticky`), menu: Intimações, Modelos de petição, Meus dados | Exportar
+  e Importar backup (item ativo com `aria-current`). A altura vai para `--hdr` (ResizeObserver), usada
+  pela lateral e pela barra do editor.
+- Lateral **fixa com rolagem própria** (pedido do usuário: era ruim chegar aos processos de baixo):
+  `aside` sticky com altura `100vh − --hdr`; `#lista` com `overflow-y:auto`. Status dos índices
+  (resumo; detalhe no `title`) e aviso de backup no rodapé da lateral. No celular empilha.
 - Lateral: novo processo, busca (número, partes, anotações), filtro por situação (lista padrão +
   situações livres já usadas), ordenação (prazo mais próximo [padrão] / número / cálculo mais antigo).
   Cada item mostra prazo colorido (vencido vermelho, ≤5 dias âmbar, ok verde) e último cálculo.
@@ -550,7 +558,14 @@ Roadmap (ideias do usuário, sem decisão de escopo ainda):
   embargos monitórios, CAGED/PrevJud, suspensão por inventário, dados bancários p/ alvará, juntada de
   cálculo, alvará + pesquisa de bens, RENAJUD, intimação em novo endereço, acordo, petição simples.
 - Petição salva em `p.peticoes[]`: `{id, modeloId, titulo, html, criada, atualizada, status
-  'rascunho'|'protocolada', protocoladaEm, signatarios}`.
+  'rascunho'|'protocolada', protocoladaEm, signatarios, calculoId}`.
+- **Cálculo usado na petição** (pedido do usuário): `calculoId` aponta para uma entrada do histórico
+  (`historico[].id`, criado por `migrarPet` nas antigas); `'nenhum'` = sem cálculo; ausente = último
+  salvo. Escolha ao criar (quadro "Cálculo para a petição") e na lateral do editor ("Cálculo usado";
+  trocar refaz só os campos de valor, `CAMPOS_CALC`). "Calcular para hoje e usar" calcula e salva no
+  histórico (`calcularHojeParaPet`). Na aba Cálculo, **"Fazer petição com este cálculo"** salva (sem
+  duplicar igual, `guardarCalculo`) e abre os modelos com "Juntada de cálculo atualizado" sugerido.
+  A memória de cálculo continua sendo juntada à parte.
 
 ### 14.3 Word e PDF
 - `.docx` gerado no navegador, sem biblioteca: ZIP sem compressão próprio (CRC32) + conversor

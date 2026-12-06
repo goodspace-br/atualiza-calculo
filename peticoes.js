@@ -123,10 +123,11 @@
     return h + '</tbody></table>';
   }
 
-  // ctx: {p (processo), perfil, hoje 'AAAA-MM-DD', signatarios [ids]} -> {chave: {v (html), falta: bool}}
+  // ctx: {p (processo), perfil, hoje 'AAAA-MM-DD', signatarios [ids], calculo (entrada do histórico; opcional)} -> {chave: {v (html), falta: bool}}
   function valores(ctx) {
     const p = ctx.p || {}, perfil = ctx.perfil || {}, hoje = ctx.hoje || '';
-    const h = (p.historico || [])[(p.historico || []).length - 1] || null;
+    // cálculo usado: o escolhido na petição (ctx.calculo) ou, sem escolha, o último salvo
+    const h = ctx.calculo !== undefined ? ctx.calculo : (p.historico || [])[(p.historico || []).length - 1] || null;
     const cli = clienteDe(p, perfil), advs = signatarios(perfil, ctx.signatarios);
     const juizo = String(p.juizo || '').trim();
     const t = (h && h.totais) || {};

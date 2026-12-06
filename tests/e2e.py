@@ -327,6 +327,29 @@ def main():
             pg.click("#lista button:has-text('0000001-11.2025')")
             aba(pg, "processo")
             pg.fill("[data-k=juizo]", "2ª Vara Cível da Comarca de Cidade Fictícia/SC")
+            # lista lateral com rolagem própria (não rola junto com a página)
+            assert pg.eval_on_selector("aside", "e => getComputedStyle(e).position") == "sticky"
+            assert pg.eval_on_selector("#lista", "e => getComputedStyle(e).overflowY") == "auto"
+            # petição a partir do cálculo: os valores vão direto para a petição
+            aba(pg, "calculo")
+            pg.fill("#dCalc", "2026-12-01")
+            pg.click("#bCalc")
+            pg.wait_for_selector("#bPetCalc")
+            n_hist = pg.evaluate("__ac.dados().processos.find(p => p.numero.startsWith('0000001-11')).historico.length")
+            pg.click("#bPetCalc")
+            pg.wait_for_selector("#selCalcNova")
+            assert pg.evaluate("__ac.dados().processos.find(p => p.numero.startsWith('0000001-11')).historico.length") == n_hist, "não deve duplicar cálculo igual"
+            assert pg.locator(".mod.sug").count() == 1
+            pg.click('.mod.sug [data-usarmod="pad-juntada-calculo"]')
+            pg.wait_for_selector("#petCorpo [data-campo]")
+            assert total_v2 in pg.inner_text("#petCorpo"), pg.inner_text("#petCorpo")[:600]
+            pg.select_option("#selCalc", "nenhum")
+            pg.wait_for_function("document.querySelector('#petCorpo').innerText.includes('[Total devido')")
+            sel = pg.eval_on_selector("#selCalc", "e => e.options[0].value")
+            pg.select_option("#selCalc", sel)
+            pg.wait_for_function("!document.querySelector('#petCorpo').innerText.includes('[Total devido')")
+            assert total_v2 in pg.inner_text("#petCorpo")
+            pg.click("#bVoltaPet")
             aba(pg, "peticoes")
             pg.click("#bNovaPet")
             pg.click('[data-usarmod="pad-alvara-pesquisa-bens"]')

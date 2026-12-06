@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atualiza Cálculo</title>
+<title>Cobrança Judicial — processos, cálculos, petições e intimações</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,10 +28,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 <body>
 
 <style>
-header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:14px max(3vw,16px);background:var(--ink);color:var(--paper)}
-header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
-#indStatus{font-size:13px;opacity:.85;flex:1}
-header .acts{display:flex;gap:8px;flex-wrap:wrap}
+header{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px max(2vw,16px);background:var(--ink);color:var(--paper)}
+.marca{display:flex;flex-direction:column;gap:1px;margin-right:auto;padding:2px 4px;border:0;background:none;color:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.marca h1{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.marca span{font-size:12px;opacity:.7}
+#indStatus{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+header nav{display:flex;gap:2px;flex-wrap:wrap;align-items:center}
+header nav .nv{min-height:36px;padding:6px 12px;border:0;border-radius:8px;background:none;color:inherit;font-weight:500;font-size:14px;cursor:pointer;opacity:.85}
+header nav .nv:hover{opacity:1;background:color-mix(in srgb,currentColor 10%,transparent)}
+header nav .nv[aria-current=true]{opacity:1;background:color-mix(in srgb,currentColor 16%,transparent)}
+header nav .sep{width:1px;height:22px;background:currentColor;opacity:.25;margin:0 6px}
 .btn{min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--paper);cursor:pointer;font-weight:500}
 .btn:hover{border-color:var(--acc)}
 .btn.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
@@ -55,25 +61,30 @@ header .acts{display:flex;gap:8px;flex-wrap:wrap}
 .int-cfg label.f{flex:0 1 180px}
 </style>
 <header>
-  <h1>Atualiza Cálculo</h1>
-  <div id="indStatus">Carregando índices…</div>
-  <div class="acts">
-    <button class="btn ghost sm" id="bIntim">Intimações<span id="intBadge" class="badge" hidden></span></button>
-    <button class="btn ghost sm" id="bModelos">Modelos de petição</button>
-    <button class="btn ghost sm" id="bPerfil">Meus dados</button>
-    <button class="btn ghost sm" id="bExport">Exportar backup</button>
-    <label class="btn ghost sm" for="fImport" style="display:inline-flex;align-items:center">Importar backup</label>
+  <button class="marca" id="bInicio" title="Página inicial"><h1>Cobrança Judicial</h1><span>Processos · cálculos · petições · intimações</span></button>
+  <nav aria-label="Menu principal">
+    <button class="nv" id="bIntim" data-tela="intimacoes">Intimações<span id="intBadge" class="badge" hidden></span></button>
+    <button class="nv" id="bModelos" data-tela="modelos">Modelos de petição</button>
+    <button class="nv" id="bPerfil" data-tela="perfil">Meus dados</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="nv" id="bExport" title="Baixa um arquivo com todos os dados deste navegador">Exportar backup</button>
+    <label class="nv" for="fImport" style="display:inline-flex;align-items:center" title="Restaura ou junta um backup">Importar backup</label>
     <input type="file" id="fImport" accept="application/json" hidden>
-  </div>
+  </nav>
 </header>
 <div class="banner" id="banner"></div>
 
 <style>
-.wrap{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - 70px)}
-aside{border-right:1px solid var(--line);background:var(--paper);padding:16px;display:flex;flex-direction:column;gap:10px}
+.wrap{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - var(--hdr,60px))}
+aside{position:sticky;top:var(--hdr,60px);align-self:start;height:calc(100vh - var(--hdr,60px));border-right:1px solid var(--line);background:var(--paper);padding:14px;display:flex;flex-direction:column;gap:8px}
+aside h2{margin:2px 0 0;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.filtros{display:grid;grid-template-columns:1fr;gap:6px}
+aside .filtros select{min-height:34px;font-size:13px;padding:4px 6px}
+.lado-rod{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:2px}
 aside input,aside select{width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
-#lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;overflow:auto}
-#lista li button{width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);cursor:pointer}
+#lista{list-style:none;margin:0 -6px 0 0;padding:0 6px 4px 0;display:flex;flex-direction:column;gap:5px;overflow-y:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable}
+#nProc{font-weight:400;text-transform:none;letter-spacing:0}
+#lista li button{width:100%;text-align:left;padding:7px 10px;line-height:1.35;border:1px solid var(--line);border-radius:8px;background:var(--paper);cursor:pointer}
 #lista li button[aria-current=true]{border-color:var(--acc);background:var(--soft)}
 #lista .n{font-weight:600;font-size:14px;overflow-wrap:anywhere}
 #lista .s{font-size:13px;color:var(--muted)}
@@ -81,16 +92,19 @@ aside input,aside select{width:100%;min-height:40px;padding:6px 10px;border:1px 
 .pz{font-size:13px;font-weight:600}.pz.venc{color:var(--bad)}.pz.prox{color:var(--warn)}.pz.ok{color:var(--acc)}
 .vazio{color:var(--muted);font-size:14px;padding:8px 2px}
 main{padding:20px max(3vw,16px) 60px}
-@media(max-width:820px){.wrap{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}#lista{max-height:240px}}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}#lista{max-height:300px}}
 </style>
 <div class="wrap">
-<aside>
+<aside aria-label="Processos">
   <button class="btn pri" id="bNovo">+ Novo processo</button>
   <input type="search" id="busca" placeholder="Buscar nº, parte ou anotação" aria-label="Buscar processo">
-  <select id="filtroFase" aria-label="Filtrar por situação"><option value="">Todas as situações</option></select>
-  <select id="ordem" aria-label="Ordenar"><option value="prazo">Ordenar por prazo mais próximo</option><option value="numero">Ordenar por número</option><option value="calc">Ordenar por cálculo mais antigo</option></select>
+  <div class="filtros">
+    <select id="filtroFase" aria-label="Filtrar por situação"><option value="">Todas as situações</option></select>
+    <select id="ordem" aria-label="Ordenar"><option value="prazo">Ordenar: prazo mais próximo</option><option value="numero">Ordenar: número</option><option value="calc">Ordenar: cálculo mais antigo</option></select>
+  </div>
+  <h2>Processos <span id="nProc"></span></h2>
   <ul id="lista"></ul>
-  <p class="vazio" style="margin-top:auto">Os dados ficam só neste navegador. Exporte o backup com frequência.</p>
+  <div class="lado-rod"><span id="indStatus">Carregando índices…</span><span>Dados só neste navegador: exporte o backup com frequência.</span></div>
 </aside>
 
 <style>
@@ -183,6 +197,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .secoes+.tabs,.secoes+#painel{border-top:1px solid var(--line);padding-top:4px}
 .tabs.sub{margin-top:0}
 /* ---------- cartões de modelo / listas ---------- */
+.calc-pet select,#selCalc{min-height:38px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);max-width:100%}
 .mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .mod{display:flex;flex-direction:column;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .mod h4{margin:0;font-size:16px;line-height:1.25}.mod p{margin:0;font-size:14px;color:var(--muted);flex:1}
@@ -198,7 +213,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .ed-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .ed-top input.tit{flex:1 1 260px;min-height:40px;font-size:18px;font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
 .salvo{font-size:13px;color:var(--muted)}
-.barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px 8px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:10px}
+.barra{position:sticky;top:var(--hdr,60px);z-index:5;display:flex;flex-wrap:wrap;gap:4px 8px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:10px}
 .grp{display:flex;flex-direction:column;gap:3px;padding-right:8px;border-right:1px solid var(--line)}
 .barra select[data-ed=fontName]{width:128px!important}.barra select[data-ed=estilo]{width:150px!important}
 .grp:last-child{border-right:0}
@@ -288,7 +303,7 @@ table.ass td p{text-indent:0;text-align:center}
 <div id="impPet"></div>
 
 <script src="calc.js?v=20261206c"></script>
-<script src="peticoes.js?v=20261206b"></script>
+<script src="peticoes.js?v=20261206c"></script>
 <script src="modelos.js?v=20261206b"></script>
 <script src="djen.js?v=20261206d"></script>
 <script src="prazos.js?v=20261206a"></script>
@@ -364,6 +379,7 @@ function migrarPet(p) {
   if (!Array.isArray(p.peticoes)) p.peticoes = [];
   ['juizo', 'autosOriginarios', 'qualifAtivo', 'qualifPassivo'].forEach((k) => { if (typeof p[k] !== 'string') p[k] = ''; });
   if (!p.tratamento) p.tratamento = 'neutro';
+  (p.historico || []).forEach((h) => { if (!h.id) h.id = 'h' + uid(); }); // a petição guarda qual cálculo usou
 }
 function garantirPet() {
   const pf = db.perfil = Object.assign({advogados: [], cidade: '', email: '', telefone: '', clientes: []}, db.perfil || {});
@@ -445,7 +461,9 @@ async function carregarIndices() {
     indInfo = await r.json();
     indices = indInfo.series || {};
     const ult = Object.entries(indices).map(([k, v]) => { const ks = Object.keys(v); return ks.length ? ({...INDS, SELIC: 'Selic', TLEGAL: 'Taxa Legal'}[k] || k) + ' até ' + Calc.fmtYm(ks[ks.length - 1]) : null; }).filter(Boolean);
-    $('#indStatus').textContent = ult.length ? 'Índices BCB: ' + ult.join(' · ') + (indInfo.atualizado ? ' — conferido em ' + dBR(indInfo.atualizado) : '') : 'Índices ainda não carregados: a rotina de atualização ainda não rodou.';
+    const st = $('#indStatus'), inp = indices.INPC && Object.keys(indices.INPC).pop();
+    st.textContent = ult.length ? 'Índices do BCB' + (inp ? ' até ' + Calc.fmtYm(inp) : '') + (indInfo.atualizado ? ' · conferidos em ' + dBR(indInfo.atualizado) : '') : 'Índices ainda não carregados.';
+    st.title = ult.length ? ult.join('\n') : 'A rotina de atualização ainda não rodou.';
   } catch (e) {
     $('#indStatus').textContent = 'Não foi possível carregar os índices (abra pelo endereço do site, não pelo arquivo).';
   }
@@ -477,6 +495,7 @@ function renderLista() {
       if (ord === 'calc') { const ca = ultCalc(a), cb = ultCalc(b); if (ca !== cb) return ca.localeCompare(cb); }
       return (a.numero || '').localeCompare(b.numero || '');
     });
+  $('#nProc').textContent = '(' + itens.length + (itens.length !== db.processos.length ? ' de ' + db.processos.length : '') + ')';
   $('#lista').innerHTML = itens.length ? itens.map((p) => {
     const h = p.historico[p.historico.length - 1];
     const d = h ? diasDesde(h.salvoEm) : null;
@@ -502,13 +521,14 @@ function prazoHtml(p) { const z = prazoInfo(p); return z ? '<div class="pz ' + z
 // ---------- telas ----------
 function render() {
   renderLista();
+  document.querySelectorAll('header [data-tela]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tela === tela)));
   atualizarBadge();
   if (tela === 'intimacoes') return telaIntimacoes();
   if (tela === 'perfil') return telaPerfil();
   if (tela === 'modelos') return telaModelos();
   const p = proc();
   if (!p) {
-    $('#main').innerHTML = '<div class="inicio"><h2>Cálculos e petições, a partir do processo</h2><p>Escolha um processo na lista (ou cadastre um novo) e, nas abas, faça o <b>cálculo</b> desde a origem, elabore <b>petições</b> a partir dos modelos e acompanhe as <b>intimações</b>.</p><button class="btn pri" id="bNovo2">+ Novo processo</button>' +
+    $('#main').innerHTML = '<div class="inicio"><h2>Escolha um processo para trabalhar</h2><p>Selecione na lista à esquerda (ou cadastre um novo). Em cada processo: <b>cálculo</b> desde a origem, <b>petições</b> a partir dos modelos e <b>intimações</b> do DJEN.</p><button class="btn pri" id="bNovo2">+ Novo processo</button>' +
       (!db.perfil.advogados.length ? '<p class="hint" style="margin-top:18px">Primeira vez? Preencha <b>Meus dados</b> (advogado, cidade, timbre): eles entram automaticamente nas petições.</p>' : '') + '</div>';
     $('#bNovo2').onclick = criar;
     return;
@@ -834,7 +854,7 @@ function calcular(p) {
     '<div class="bar">' + partes.map((x) => '<i style="width:' + (x[1] / totalBar * 100) + '%;background:' + x[2] + '"></i>').join('') + '</div>' +
     '<div class="leg">' + partes.map((x) => '<span><b style="background:' + x[2] + '"></b>' + x[0] + '</span>').join('') + '</div>' +
     '<ul class="comp"><li><span>Valor original das parcelas</span><span>' + brl(t.valorOriginal) + '</span></li>' + partes.map((x) => '<li><span>' + x[0] + '</span><span>' + brl(x[1]) + '</span></li>').join('') + (t.credito ? '<li><span>Pagamento excedente (crédito)</span><span>−' + brl(t.credito) + '</span></li>' : '') + '</ul>' +
-    '<div class="row"><button class="btn pri" id="bSalvarH">Salvar no histórico</button><button class="btn" id="bPrint">Imprimir / PDF</button><button class="btn" id="bCopiar">Copiar texto</button><span id="hMsg" class="hint" style="margin:0"></span></div></div>' +
+    '<div class="row"><button class="btn pri" id="bSalvarH">Salvar no histórico</button><button class="btn" id="bPetCalc" title="Salva este cálculo no histórico e abre os modelos de petição com os valores dele">Fazer petição com este cálculo</button><button class="btn" id="bPrint">Imprimir / PDF</button><button class="btn" id="bCopiar">Copiar texto</button><span id="hMsg" class="hint" style="margin:0"></span></div></div>' +
     '<div class="card"><h3>Comparação</h3><ul class="comp" style="margin:0">' +
     (ultimo ? dif({data: ultimo.dataCalculo, valor: ultimo.total}, 'Último cálculo salvo') : '<li><span>Nenhum cálculo salvo ainda.</span><span></span></li>') +
     (ultimo && ultimo.snap ? (() => { const m = mudancas(p, ultimo); return '<li><span class="hint" style="margin:0">' + (m.length ? 'Desde o último cálculo salvo, mudou: ' + m.join(', ') + '.' : 'Os dados do processo são os mesmos do último cálculo salvo: a diferença vem só do tempo decorrido e dos índices novos.') + '</span><span></span></li>'; })() : '') +
@@ -844,10 +864,14 @@ function calcular(p) {
     memoria(p, r);
 
   $('#bSalvarH').onclick = () => {
-    p.historico.push({dataCalculo: data, total: t.total, salvoEm: hoje(), totais: t, snap: snapshot(p), idx: indicesUsados(p, r)});
+    guardarCalculo(p, data, r);
     salvar(true); render();
     const d = $('#dCalc'); if (d && d.value !== data) { d.value = data; calcular(p); }
     $('#hMsg') && ($('#hMsg').textContent = 'Salvo no histórico.');
+  };
+  $('#bPetCalc').onclick = () => {
+    const h = guardarCalculo(p, data, r); salvar(true);
+    aba = 'peticoes'; petUi = {modo: 'escolher', calculoId: h.id, sugestao: 'pad-juntada-calculo'}; render(); window.scrollTo(0, 0);
   };
   $('#bPrint').onclick = () => window.print();
   $('#bCopiar').onclick = async () => { try { await navigator.clipboard.writeText($('#memoria').innerText); $('#hMsg').textContent = 'Texto copiado.'; } catch (e) { $('#hMsg').textContent = 'Não foi possível copiar.'; } };
@@ -856,6 +880,25 @@ function calcular(p) {
   document.querySelectorAll('[data-hdel]').forEach((el) => el.onclick = () => { if (confirm('Remover este registro do histórico?')) { p.historico.splice(+el.dataset.hdel, 1); salvar(); render(); } });
   document.querySelectorAll('[data-hver]').forEach((el) => el.onclick = () => verHistorico(p, p.historico[+el.dataset.hver]));
 }
+
+// Salva o cálculo no histórico; se igual ao último salvo (mesma data-base e total), reaproveita.
+function guardarCalculo(p, data, r) {
+  const u = p.historico[p.historico.length - 1];
+  if (u && u.dataCalculo === data && Math.abs(u.total - r.totais.total) < 0.005 && !mudancas(p, u).length) return u;
+  const h = {id: 'h' + uid(), dataCalculo: data, total: r.totais.total, salvoEm: hoje(), totais: r.totais, snap: snapshot(p), idx: indicesUsados(p, r)};
+  p.historico.push(h); return h;
+}
+// Calcula para hoje e salva (usado pela petição); devolve a entrada ou a lista de pendências do cálculo.
+function calcularHojeParaPet(p) {
+  const erros = validar(p); if (erros.length) return {erros};
+  return {h: guardarCalculo(p, hoje(), Calc.calcular(critParaCalc(p), hoje(), indices))};
+}
+function calcPorId(p, id) { return id === 'nenhum' ? null : p.historico.find((h) => h.id === id) || p.historico[p.historico.length - 1] || null; }
+function opcoesCalc(p, sel) {
+  return [...p.historico].reverse().map((h, i) => '<option value="' + esc(h.id) + '"' + (h.id === sel ? ' selected' : '') + '>' + brl(h.total) + ' · data-base ' + dBR(h.dataCalculo) + (i ? '' : ' (último)') + '</option>').join('') +
+    '<option value="nenhum"' + (sel === 'nenhum' ? ' selected' : '') + '>Sem cálculo</option>';
+}
+const CAMPOS_CALC = ['valor_total', 'valor_sem_custas', 'valor_custas', 'data_calculo', 'resumo_calculo'];
 
 function verHistorico(p, h) {
   const sp = {...h.snap, historico: [], valorAnterior: {}};
@@ -1390,7 +1433,6 @@ function passosPendentes(p) {
   if (!advPadrao()) f.push('Cadastre o advogado (nome e OAB) em <button class="btn sm" data-irperfil="1">Meus dados</button> — vai na assinatura e no timbre.');
   if (!db.perfil.cidade) f.push('Informe a cidade em <button class="btn sm" data-irperfil="1">Meus dados</button> — vai na data da petição.');
   if (p && !p.juizo) f.push('Informe o Juízo na aba <button class="btn sm" data-sec="processo">Processo</button> — vira o endereçamento.');
-  if (p && !p.historico.length) f.push('Para valores e quadro do cálculo, salve um cálculo na aba <button class="btn sm" data-sec="calculo">Cálculo</button>.');
   return f.length ? '<div class="passo"><span>💡</span><div><b>Para a petição sair completa:</b><ul style="margin:4px 0 0;padding-left:18px">' + f.map((x) => '<li style="margin:3px 0">' + x + '</li>').join('') + '</ul></div></div>' : '';
 }
 function telaPeticoes(p) {
@@ -1416,7 +1458,7 @@ function telaPeticoes(p) {
 function cartoesModelos(lista, sugestao, botoes) {
   const cats = [...new Set(lista.map((m) => m.categoria || 'Outros'))];
   const sug = sugestao && lista.find((m) => m.id === sugestao);
-  return (sug ? '<div class="cat">Sugerido pela intimação</div><div class="mods">' + cartaoModelo(sug, botoes, true) + '</div>' : '') +
+  return (sug ? '<div class="cat">Sugerido</div><div class="mods">' + cartaoModelo(sug, botoes, true) + '</div>' : '') +
     cats.map((c) => '<div class="cat">' + esc(c) + '</div><div class="mods">' + lista.filter((m) => (m.categoria || 'Outros') === c).map((m) => cartaoModelo(m, botoes)).join('') + '</div>').join('');
 }
 function cartaoModelo(m, botoes, sug) {
@@ -1427,23 +1469,32 @@ function escolherModelo(p) {
   const lista = todosModelos().filter((m) => !q || (m.titulo + ' ' + (m.descricao || '') + ' ' + (m.categoria || '')).toLowerCase().includes(q.toLowerCase()));
   $('#painel').innerHTML = '<div class="row" style="margin:0 0 6px"><button class="btn sm" id="bVoltaPet">← Petições</button><h3 style="margin:0 8px;font-size:18px">Escolha o modelo</h3>' +
     '<input type="search" id="buscaMod" value="' + esc(q) + '" placeholder="Buscar modelo (ex.: Renajud, alvará)" style="flex:1 1 240px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></div>' +
-    passosPendentes(p) +
+    passosPendentes(p) + quadroCalcEscolha(p) +
     (lista.length ? cartoesModelos(lista, q ? '' : petUi.sugestao, (m) => '<button class="btn sm pri" data-usarmod="' + esc(m.id) + '">Usar este modelo</button>') : '<p class="vazio">Nenhum modelo encontrado.</p>') +
     '<p class="hint" style="margin-top:16px">Os modelos ficam em <b>Modelos de petição</b>, no topo: lá você cria, importa do Word e edita os seus.</p>';
   $('#bVoltaPet').onclick = () => { petUi = {modo: 'lista'}; render(); };
+  const sc = $('#selCalcNova'); if (sc) sc.onchange = () => { petUi.calculoId = sc.value; };
+  const bh = $('#bCalcHojeNova'); if (bh) bh.onclick = () => { const x = calcularHojeParaPet(p); if (x.erros) return alert('Para calcular, complete na aba Cálculo:\n- ' + x.erros.join('\n- ')); salvar(true); petUi.calculoId = x.h.id; render(); };
   const b = $('#buscaMod'); b.oninput = () => { petUi.busca = b.value; const pos = b.selectionStart; render(); const nb = $('#buscaMod'); nb.focus(); nb.setSelectionRange(pos, pos); };
   $('#painel').onclick = (e) => {
     const u = e.target.closest('[data-usarmod]'); if (!u) return;
     const m = modeloPor(u.dataset.usarmod); if (!m) return;
     const sig = Peticoes.signatarios(db.perfil).map((a) => a.id);
-    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig});
-    const pt = {id: uid(), modeloId: m.id, titulo: m.titulo, html: Peticoes.preencher(m.html, vals), criada: hoje(), atualizada: new Date().toISOString(), status: 'rascunho', protocoladaEm: '', signatarios: sig};
+    const cid = petUi.calculoId || (p.historico.length ? p.historico[p.historico.length - 1].id : 'nenhum');
+    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig, calculo: calcPorId(p, cid)});
+    const pt = {id: uid(), modeloId: m.id, titulo: m.titulo, html: Peticoes.preencher(m.html, vals), criada: hoje(), atualizada: new Date().toISOString(), status: 'rascunho', protocoladaEm: '', signatarios: sig, calculoId: cid};
     p.peticoes.push(pt); salvar(true); petUi = {modo: 'editar', id: pt.id}; render(); window.scrollTo(0, 0);
   };
 }
+function quadroCalcEscolha(p) {
+  const sel = petUi.calculoId || (p.historico.length ? p.historico[p.historico.length - 1].id : 'nenhum');
+  return '<div class="card calc-pet"><h3>Cálculo para a petição</h3><p class="hint" style="margin-top:0">Os valores e o quadro-resumo entram sozinhos na petição (campos de valor). A memória de cálculo você junta como anexo.</p>' +
+    '<div class="row" style="margin:0">' + (p.historico.length ? '<select id="selCalcNova" aria-label="Cálculo usado">' + opcoesCalc(p, sel) + '</select>' : '<span class="hint" style="margin:0">Nenhum cálculo salvo neste processo.</span>') +
+    '<button class="btn sm" id="bCalcHojeNova">Calcular para hoje e usar</button></div></div>';
+}
 async function editarPeticao(p, pt) {
   const advs = db.perfil.advogados.filter((a) => a.nome);
-  const h = p.historico[p.historico.length - 1];
+  const h = calcPorId(p, pt.calculoId);
   $('#painel').innerHTML = '<div id="edRaiz">' +
     '<div class="ed-top"><button class="btn sm" id="bVoltaPet">← Petições</button><input class="tit" id="petTit" aria-label="Título da petição" value="' + esc(pt.titulo) + '">' +
     (pt.status === 'protocolada' ? '<span class="tag">Protocolada' + (pt.protocoladaEm ? ' em ' + dBR(pt.protocoladaEm) : '') + '</span>' : '<span class="tag warn">Rascunho</span>') +
@@ -1455,7 +1506,9 @@ async function editarPeticao(p, pt) {
       '<button class="btn sm" id="bPetProt" style="margin-top:8px">' + (pt.status === 'protocolada' ? 'Voltar para rascunho' : 'Marcar como protocolada') + '</button></div>' +
     '<div class="card"><h3>Pendências</h3><ul class="pend" id="petPend"></ul></div>' +
     '<div class="card"><h3>Assinam</h3>' + (advs.length ? advs.map((a) => '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0"><input type="checkbox" data-sig="' + esc(a.id) + '"' + ((pt.signatarios || []).includes(a.id) ? ' checked' : '') + '> ' + esc(a.nome) + ' <span class="hint" style="margin:0">' + esc('OAB/' + a.uf + ' ' + a.oab) + '</span></label>').join('') : '<p class="hint">Nenhum advogado cadastrado. <button class="btn sm" data-irperfil="1">Meus dados</button></p>') + '</div>' +
-    '<div class="card"><h3>Campos automáticos</h3><p class="hint" style="margin-top:0">Em azul: dados do processo, de Meus dados e do último cálculo salvo' + (h ? ' (' + brl(h.total) + ', data-base ' + dBR(h.dataCalculo) + ')' : '') + '. Mudou algum dado?</p><button class="btn sm" id="bAtuCampos">Atualizar campos</button>' +
+    '<div class="card"><h3>Cálculo usado</h3>' + (p.historico.length ? '<select id="selCalc" aria-label="Cálculo usado na petição" style="width:100%">' + opcoesCalc(p, h ? h.id : 'nenhum') + '</select>' : '<p class="hint" style="margin-top:0">Nenhum cálculo salvo.</p>') +
+      '<button class="btn sm" id="bCalcHoje" style="margin-top:8px">Calcular para hoje e usar</button><p class="hint">Trocar o cálculo atualiza os valores e o quadro na petição.</p></div>' +
+    '<div class="card"><h3>Campos automáticos</h3><p class="hint" style="margin-top:0">Em azul: dados do processo, de Meus dados e do cálculo escolhido. Mudou algum dado?</p><button class="btn sm" id="bAtuCampos">Atualizar campos</button>' +
       '<p class="hint">Atualizar refaz o texto azul com os dados atuais. O que você digitou fora dos campos fica como está.</p></div>' +
     '<div class="card"><h3>Mais</h3><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><button class="btn sm" id="bPetModelo">Salvar como meu modelo</button><button class="btn sm del" id="bPetDel">Excluir petição</button></div></div>' +
     '</div></div></div>';
@@ -1465,7 +1518,7 @@ async function editarPeticao(p, pt) {
   $('#petFolha').innerHTML = folhaHtml(tb, 'petCorpo', true);
   const corpo = $('#petCorpo'); corpo.innerHTML = pt.html;
   let tGrav = null;
-  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios});
+  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios, calculo: calcPorId(p, pt.calculoId)});
   const pend = () => {
     const faltas = [...corpo.querySelectorAll('.falta[data-campo]')], amarelos = [...corpo.querySelectorAll('.preencher')];
     const porCampo = new Map(); faltas.forEach((f) => porCampo.set(f.dataset.campo, f));
@@ -1480,6 +1533,12 @@ async function editarPeticao(p, pt) {
   ed.limpar(); pend();
   $('#petTit').oninput = () => { pt.titulo = $('#petTit').value; salvar(); };
   $('#bAtuCampos').onclick = () => { atualizarCampos(corpo, vals()); gravarPet(); pend(); };
+  const usarCalc = (id) => { pt.calculoId = id; atualizarCampos(corpo, vals(), CAMPOS_CALC); gravarPet(); pend(); };
+  if ($('#selCalc')) $('#selCalc').onchange = () => usarCalc($('#selCalc').value);
+  $('#bCalcHoje').onclick = () => {
+    const x = calcularHojeParaPet(p); if (x.erros) return alert('Para calcular, complete na aba Cálculo:\n- ' + x.erros.join('\n- '));
+    usarCalc(x.h.id); salvar(true); render(); window.scrollTo(0, 0);
+  };
   document.querySelectorAll('#edRaiz [data-sig]').forEach((c) => c.onchange = () => {
     pt.signatarios = [...document.querySelectorAll('#edRaiz [data-sig]:checked')].map((x) => x.dataset.sig);
     atualizarCampos(corpo, vals(), ['assinatura', 'por_procurador']); gravarPet(); pend();
@@ -1696,7 +1755,10 @@ $('#bNovo').onclick = () => pronto.then(criar);
 $('#busca').oninput = renderLista;
 $('#filtroFase').onchange = renderLista;
 $('#ordem').onchange = renderLista;
-$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; tela = null; petUi = {modo: 'lista'}; const pp = proc(); aba = pp && novasDe(pp) ? 'intimacoes' : pp && pp.historico.length ? 'calculo' : 'processo'; render(); } };
+$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; tela = null; petUi = {modo: 'lista'}; const pp = proc(); aba = pp && novasDe(pp) ? 'intimacoes' : pp && pp.historico.length ? 'calculo' : 'processo'; render(); window.scrollTo(0, 0); } };
+$('#bInicio').onclick = () => { tela = null; atual = null; render(); window.scrollTo(0, 0); };
+// altura do cabeçalho fixo: a lista lateral e a barra do editor se posicionam abaixo dele
+new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px')).observe(document.querySelector('header'));
 $('#bIntim').onclick = () => { tela = 'intimacoes'; atual = null; render(); window.scrollTo(0, 0); };
 $('#bPerfil').onclick = () => pronto.then(() => { tela = 'perfil'; atual = null; render(); window.scrollTo(0, 0); });
 $('#bModelos').onclick = () => pronto.then(() => { tela = 'modelos'; modUi = {modo: 'lista'}; atual = null; render(); window.scrollTo(0, 0); });

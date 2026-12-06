@@ -1,8 +1,8 @@
-# Atualiza Cálculo
+# Cobrança Judicial (atualiza-calculo)
 
 **➡ Abrir a ferramenta: https://goodspace-br.github.io/atualiza-calculo/**
 
-Ferramenta para atualizar o valor de cobranças em processos judiciais. O cálculo é feito **sempre desde a origem**, parcela por parcela, e gera a memória de cálculo pronta para juntar aos autos.
+Ferramenta para conduzir cobranças judiciais: carteira de processos, cálculo atualizado, petições a partir de modelos e intimações do DJEN. O cálculo é feito **sempre desde a origem**, parcela por parcela, e gera a memória de cálculo pronta para juntar aos autos.
 
 ## Privacidade
 
@@ -27,7 +27,7 @@ O critério de cada processo (índice, juros, multa) é informado caso a caso, c
 
 ## Petições
 
-Dentro de cada processo, a aba **Petições** cria petições a partir de modelos. Os dados do processo, das partes, do último cálculo salvo e da advogada (botão **Meus dados**) entram sozinhos (em azul); o que falta completar aparece em amarelo. O texto é editável como num editor de texto, com o papel timbrado (logo, marca d'água, cabeçalho e rodapé). **Ampliar** abre a página em tela cheia.
+Dentro de cada processo, a aba **Petições** cria petições a partir de modelos. Os dados do processo, das partes, do cálculo escolhido (ou use "Fazer petição com este cálculo", na aba Cálculo) e da advogada (botão **Meus dados**) entram sozinhos (em azul); o que falta completar aparece em amarelo. O texto é editável como num editor de texto, com o papel timbrado (logo, marca d'água, cabeçalho e rodapé). **Ampliar** abre a página em tela cheia.
 
 - Baixar em **Word (.docx)** ou **PDF** (pela impressão do navegador: "Salvar como PDF"). A petição fica salva para continuar depois.
 - **Modelos de petição**: modelos padrão (que podem ser personalizados), modelos próprios e **importação de um .docx** já existente (vira modelo com os campos automáticos reconhecidos). O papel timbrado também pode ser copiado de um .docx.
