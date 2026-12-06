@@ -1,4 +1,4 @@
-# CLAUDE.md — Atualiza Cálculo
+# CLAUDE.md — Nexo (repositório atualiza-calculo)
 
 Instruções e contexto completo para continuar o desenvolvimento desta ferramenta.
 Leia tudo antes de mudar qualquer coisa. Responda e documente em **português**.
@@ -286,7 +286,7 @@ processo = {
 
 ## 7. Interface (index.html)
 
-- Nome exibido: **Cobrança Judicial** (subtítulo "Processos · cálculos · petições · intimações"),
+- Nome exibido: **Nexo** (escolhido pelo usuário em 06/12/2026; antes "Atualiza Cálculo" e, por pouco tempo, "Cobrança Judicial"; subtítulo "Processos · cálculos · petições · intimações"),
   desde 06/12/2026 — a ferramenta deixou de ser só de cálculo. O endereço/repositório continua
   `atualiza-calculo`. Clicar no nome volta à página inicial.
 - Cabeçalho **fixo** (`position:sticky`), menu: Intimações, Modelos de petição, Meus dados | Exportar

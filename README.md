@@ -1,4 +1,4 @@
-# Cobrança Judicial (atualiza-calculo)
+# Nexo (atualiza-calculo)
 
 **➡ Abrir a ferramenta: https://goodspace-br.github.io/atualiza-calculo/**
 

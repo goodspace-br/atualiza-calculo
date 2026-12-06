@@ -1,4 +1,4 @@
-"""Novidades do DataJud (CNJ) para os processos de um backup do Atualiza Cálculo.
+"""Novidades do DataJud (CNJ) para os processos de um backup do Nexo (atualiza-calculo).
 
 Roda no computador do usuário. Lê o backup exportado pela ferramenta, consulta a API pública
 do DataJud processo a processo, compara com a consulta anterior e gera um relatório HTML que
@@ -123,7 +123,7 @@ def processos_do_backup(dados, incluir_encerrados=False):
     """Lista [{numero (20 dígitos ou None), original, partes, fase, prazo}] a partir do backup."""
     procs = dados.get("processos") if isinstance(dados, dict) else None
     if not isinstance(procs, list):
-        raise ValueError("Arquivo não parece um backup do Atualiza Cálculo (falta a lista 'processos').")
+        raise ValueError("Arquivo não parece um backup do Nexo (falta a lista 'processos').")
     saida = []
     for p in procs:
         fase = str(p.get("fase") or "")
