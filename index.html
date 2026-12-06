@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nexo — processos, cálculos, petições e intimações</title>
 <meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -29,9 +30,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 <style>
 header{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px max(2vw,16px);background:var(--ink);color:var(--paper)}
-.marca{display:flex;flex-direction:column;gap:1px;margin-right:auto;padding:2px 4px;border:0;background:none;color:inherit;text-align:left;cursor:pointer;border-radius:6px}
-.marca h1{margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
-.marca span{font-size:12px;opacity:.7}
+.marca{display:flex;align-items:center;gap:10px;margin-right:auto;padding:2px 4px;border:0;background:none;color:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.marca h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.marca .logo{height:40px;width:auto;flex:none;color:light-dark(#4fc1bf,#0f6e6e)}
+.marca-txt{display:flex;flex-direction:column;gap:1px}
+.marca-txt>span{font-size:12px;opacity:.7}
 #indStatus{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
 header nav{display:flex;gap:2px;flex-wrap:wrap;align-items:center}
 header nav .nv{min-height:36px;padding:6px 12px;border:0;border-radius:8px;background:none;color:inherit;font-weight:500;font-size:14px;cursor:pointer;opacity:.85}
@@ -61,7 +64,7 @@ header nav .sep{width:1px;height:22px;background:currentColor;opacity:.25;margin
 .int-cfg label.f{flex:0 1 180px}
 </style>
 <header>
-  <button class="marca" id="bInicio" title="Página inicial"><h1>Nexo</h1><span>Processos · cálculos · petições · intimações</span></button>
+  <button class="marca" id="bInicio" title="Página inicial"><svg class="logo" viewBox="0 0 74 54" aria-hidden="true" focusable="false"><defs><mask id="nx-corte" maskUnits="userSpaceOnUse" x="0" y="0" width="74" height="54"><rect width="74" height="54" fill="#fff"/><path d="M27.5 14 L46.5 38.1" stroke="#000" stroke-width="9.6" stroke-linecap="round"/></mask></defs><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10.5 H20.5 M53.5 10.5 H65" stroke-width="2"/><path d="M9.8 11.5 L2.6 30 M9.8 11.5 L17 30 M64.2 11.5 L57 30 M64.2 11.5 L71.4 30" stroke-width="1.6"/><path d="M24 44 A6.25 6.25 0 0 0 36.5 44 V27" stroke-width="5" mask="url(#nx-corte)"/><path d="M50 10 A6 6 0 0 0 38 10 V33" stroke-width="5" mask="url(#nx-corte)"/><path d="M24 44 V9.5 L50 42.5 V10" stroke-width="5"/></g><g fill="currentColor"><circle cx="9" cy="10.5" r="1.3"/><circle cx="65" cy="10.5" r="1.3"/><path d="M1 30 H18.6 A8.8 7 0 0 1 1 30 Z"/><path d="M55.4 30 H73 A8.8 7 0 0 1 55.4 30 Z"/></g></svg><span class="marca-txt"><h1>Nexo</h1><span>Processos · cálculos · petições · intimações</span></span></button>
   <nav aria-label="Menu principal">
     <button class="nv" id="bIntim" data-tela="intimacoes">Intimações<span id="intBadge" class="badge" hidden></span></button>
     <button class="nv" id="bModelos" data-tela="modelos">Modelos de petição</button>
@@ -125,6 +128,7 @@ label.f textarea{min-height:80px;resize:vertical}
 .tbl td.num,.tbl th.num{text-align:right;white-space:nowrap}
 .scroll{overflow-x:auto}
 .inicio{max-width:640px;margin:8vh auto;text-align:center;color:var(--muted)}
+.inicio .logo-grande{display:block;height:96px;width:auto;margin:0 auto 18px;color:var(--acc)}
 .inicio h2{color:var(--ink);font-size:28px;line-height:1.15;margin:0 0 10px}
 .titulo{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:6px}
 .titulo h2{margin:0;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
@@ -528,7 +532,7 @@ function render() {
   if (tela === 'modelos') return telaModelos();
   const p = proc();
   if (!p) {
-    $('#main').innerHTML = '<div class="inicio"><h2>Escolha um processo para trabalhar</h2><p>Selecione na lista à esquerda (ou cadastre um novo). Em cada processo: <b>cálculo</b> desde a origem, <b>petições</b> a partir dos modelos e <b>intimações</b> do DJEN.</p><button class="btn pri" id="bNovo2">+ Novo processo</button>' +
+    $('#main').innerHTML = '<div class="inicio">' + $('.marca .logo').outerHTML.replace('class="logo"', 'class="logo-grande"') + '<h2>Escolha um processo para trabalhar</h2><p>Selecione na lista à esquerda (ou cadastre um novo). Em cada processo: <b>cálculo</b> desde a origem, <b>petições</b> a partir dos modelos e <b>intimações</b> do DJEN.</p><button class="btn pri" id="bNovo2">+ Novo processo</button>' +
       (!db.perfil.advogados.length ? '<p class="hint" style="margin-top:18px">Primeira vez? Preencha <b>Meus dados</b> (advogado, cidade, timbre): eles entram automaticamente nas petições.</p>' : '') + '</div>';
     $('#bNovo2').onclick = criar;
     return;

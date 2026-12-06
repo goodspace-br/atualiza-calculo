@@ -289,6 +289,10 @@ processo = {
 - Nome exibido: **Nexo** (escolhido pelo usuário em 06/12/2026; antes "Atualiza Cálculo" e, por pouco tempo, "Cobrança Judicial"; subtítulo "Processos · cálculos · petições · intimações"),
   desde 06/12/2026 — a ferramenta deixou de ser só de cálculo. O endereço/repositório continua
   `atualiza-calculo`. Clicar no nome volta à página inicial.
+- **Símbolo** (desenho do usuário, redesenhado em vetor em 06/12/2026): N entrelaçado sobre a balança.
+  `logo.svg` (original, teal), `favicon.svg` (sobre quadrado azul-escuro) e cópia inline no cabeçalho com
+  `currentColor` (`light-dark(#4fc1bf,#0f6e6e)`, conforme o cabeçalho escuro/claro); a página inicial
+  clona o do cabeçalho. Ao mudar o desenho, atualizar os três.
 - Cabeçalho **fixo** (`position:sticky`), menu: Intimações, Modelos de petição, Meus dados | Exportar
   e Importar backup (item ativo com `aria-current`). A altura vai para `--hdr` (ResizeObserver), usada
   pela lateral e pela barra do editor.
