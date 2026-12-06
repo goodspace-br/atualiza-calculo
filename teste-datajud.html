@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Teste DataJud</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f141b);--paper:light-dark(#fff,#161d27);--ink:light-dark(#14213d,#e6ebf2);--muted:light-dark(#5b6678,#93a0b3);--line:light-dark(#dfe3ea,#2a3443);--acc:light-dark(#0f6e6e,#4fc1bf);--bad:light-dark(#b42318,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
+label{display:block;font-size:14px;color:var(--muted);font-weight:600;margin:10px 0 4px}
+input{width:100%;min-height:42px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px}
+button{min-height:44px;padding:8px 18px;border-radius:8px;border:0;background:var(--acc);color:#fff;font-weight:600;font-size:16px;margin-top:14px;cursor:pointer}
+.hint{font-size:13px;color:var(--muted)}
+.erro{color:var(--bad);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{white-space:nowrap}
+pre{overflow-x:auto;font-size:12px;background:var(--bg);padding:10px;border-radius:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Teste da API pública do DataJud (CNJ)</h1>
+<p class="hint">A consulta sai do seu navegador direto para o CNJ. Nada é gravado aqui nem enviado a outro lugar.</p>
+
+<div class="card">
+  <label for="num">Número do processo (TJSC)</label>
+  <input id="num" placeholder="0000000-00.0000.8.24.0000" autocomplete="off">
+  <label for="key">Chave pública do CNJ</label>
+  <input id="key" value="cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==">
+  <p class="hint">Se aparecer erro 401, a chave mudou: copie a vigente em <a href="https://datajud-wiki.cnj.jus.br/api-publica/acesso" target="_blank" rel="noopener">datajud-wiki.cnj.jus.br/api-publica/acesso</a> e cole acima.</p>
+  <button id="ir">Consultar</button>
+</div>
+
+<div id="out"></div>
+</main>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dt = (s) => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? esc(s) : d.toLocaleString('pt-BR'); };
+
+$('#ir').onclick = async () => {
+  const n = $('#num').value.replace(/\D/g, '');
+  const out = $('#out');
+  if (n.length !== 20) { out.innerHTML = '<div class="card erro">O número precisa ter 20 dígitos (formato CNJ).</div>'; return; }
+  out.innerHTML = '<div class="card">Consultando…</div>';
+  const t0 = performance.now();
+  let r;
+  try {
+    r = await fetch('https://api-publica.datajud.cnj.jus.br/api_publica_tjsc/_search', {
+      method: 'POST',
+      headers: {'Authorization': 'APIKey ' + $('#key').value.trim(), 'Content-Type': 'application/json'},
+      body: JSON.stringify({query: {match: {numeroProcesso: n}}}),
+    });
+  } catch (e) {
+    out.innerHTML = '<div class="card"><p class="erro">Resultado do teste: o navegador bloqueou a consulta.</p><p>Isso indica que a API do CNJ não aceita chamadas feitas direto de uma página web (bloqueio de CORS). Detalhe técnico: ' + esc(e.message) + '</p></div>';
+    return;
+  }
+  const ms = Math.round(performance.now() - t0);
+  if (!r.ok) {
+    const txt = await r.text().catch(() => '');
+    out.innerHTML = '<div class="card"><p class="erro">O CNJ respondeu com erro ' + r.status + '.</p>' + (r.status === 401 || r.status === 403 ? '<p>Provavelmente a chave mudou. Atualize a chave e tente de novo.</p>' : '') + '<pre>' + esc(txt.slice(0, 800)) + '</pre><p class="hint">Mesmo com erro, a consulta chegou ao CNJ: o navegador não bloqueou.</p></div>';
+    return;
+  }
+  const j = await r.json();
+  const hits = (j.hits && j.hits.hits) || [];
+  if (!hits.length) {
+    out.innerHTML = '<div class="card"><p><b>A consulta funcionou</b> (' + ms + ' ms), mas o processo não foi encontrado na base pública. Pode estar em segredo de justiça, ainda não ter sido enviado ao CNJ, ou o número estar errado.</p></div>';
+    return;
+  }
+  out.innerHTML = hits.map((h) => {
+    const s = h._source || {};
+    const movs = (s.movimentos || []).slice().sort((a, b) => String(b.dataHora).localeCompare(String(a.dataHora)));
+    return '<div class="card"><p><b>A consulta funcionou</b> (' + ms + ' ms).</p>' +
+      '<table><tbody>' +
+      '<tr><td>Classe</td><td>' + esc((s.classe || {}).nome) + '</td></tr>' +
+      '<tr><td>Órgão julgador</td><td>' + esc((s.orgaoJulgador || {}).nome) + '</td></tr>' +
+      '<tr><td>Grau / sistema</td><td>' + esc(s.grau) + ' / ' + esc((s.sistema || {}).nome) + '</td></tr>' +
+      '<tr><td>Ajuizamento</td><td>' + dt(s.dataAjuizamento) + '</td></tr>' +
+      '<tr><td><b>Última atualização no CNJ</b></td><td><b>' + dt(s.dataHoraUltimaAtualizacao) + '</b></td></tr>' +
+      '<tr><td>Movimentos</td><td>' + movs.length + '</td></tr>' +
+      '</tbody></table>' +
+      '<h3 style="font-size:16px;margin:16px 0 6px">Movimentações (mais recentes primeiro)</h3>' +
+      '<table><thead><tr><th>Data</th><th>Movimento</th></tr></thead><tbody>' +
+      movs.slice(0, 40).map((m) => '<tr><td>' + dt(m.dataHora) + '</td><td>' + esc(m.nome) + ((m.complementosTabelados || []).length ? '<br><span class="hint">' + m.complementosTabelados.map((c) => esc(c.nome || c.descricao)).join('; ') + '</span>' : '') + '</td></tr>').join('') +
+      '</tbody></table>' + (movs.length > 40 ? '<p class="hint">Mostrando as 40 mais recentes.</p>' : '') + '</div>';
+  }).join('');
+};
+$('#num').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#ir').click(); });
+}
+</script>
+</body>
+</html>
