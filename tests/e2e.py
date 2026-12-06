@@ -7,14 +7,20 @@ Copia o site para uma pasta temporária, troca indices.json por índices sintét
 (0,40% INPC e 0,35% IPCA ao mês) para o teste não depender da rede, sobe um servidor
 local e percorre o fluxo principal. Gera tests/saida/memoria.pdf para inspeção visual.
 """
+import datetime
+import io
 import json
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
+import zlib
 from pathlib import Path
+from xml.dom import minidom
 
 from playwright.sync_api import sync_playwright
 
@@ -46,6 +52,77 @@ def processo_antigo():
             "pagamentos": [], "despesas": [],
             "acrescimos": [{"id": "s", "ativo": True, "descricao": "Honorários de sucumbência", "percentual": 10, "fonte": "Sentença"}],
             "historico": [], "valorAnterior": {"valor": "", "data": ""}}
+
+
+def aba(pg, k):
+    """Abas em dois níveis: as etapas do cálculo só aparecem dentro da seção Cálculo."""
+    if pg.locator(f"[data-aba={k}]").count() == 0:
+        pg.click(f"[data-sec={'calculo' if k in ('criterio', 'parcelas', 'eventos', 'calculo') else k}]")
+    if pg.locator(f"[data-aba={k}]").count():
+        pg.click(f"[data-aba={k}]")
+
+
+def png_teste(w=40, h=60):
+    """PNG em tons de cinza (moldura preta), sem bibliotecas."""
+    raw = b"".join(b"\x00" + bytes(0 if x in (2, 3, w - 4, w - 3) or y in (2, 3, h - 4, h - 3) else 255 for x in range(w)) for y in range(h))
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+
+
+def docx_teste():
+    """Petição fictícia em .docx (compactada, como as do Word): timbre no cabeçalho, rodapé, data e assinatura."""
+    def par(txt, jc=None, ind=None, b=False):
+        ppr = (f'<w:jc w:val="{jc}"/>' if jc else "") + (f'<w:ind w:firstLine="{ind}"/>' if ind else "")
+        return f'<w:p><w:pPr>{ppr}</w:pPr><w:r>{"<w:rPr><w:b/></w:rPr>" if b else ""}<w:t xml:space="preserve">{txt}</w:t></w:r></w:p>'
+    corpo = "".join([
+        par("AO JUÍZO DE DIREITO DA 1ª VARA CÍVEL DA COMARCA DE CIDADE FICTÍCIA/SC", "center", b=True), "<w:p/>", "<w:p/>", "<w:p/>", "<w:p/>", "<w:p/>", "<w:p/>",
+        par("Autos n. 0000002-22.2025.8.24.0002", b=True), "<w:p/>",
+        par("ESCOLA FICTICIA LTDA, já qualificada nos autos, vem requerer a juntada do comprovante do processo 0000003-33.2025.8.24.0003.", "both", 2268),
+        par("Termos em que, pede deferimento.", "both", 720), par("Cidade Fictícia, 16 de fevereiro de 2026.", "center"),
+        par("Fulana de Teste", "center", b=True), par("OAB/SC nº. 00.000", "center"),
+        '<w:sectPr><w:headerReference w:type="default" r:id="rId8"/><w:footerReference w:type="default" r:id="rId9"/></w:sectPr>'])
+    arqs = {
+        "[Content_Types].xml": '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        "_rels/.rels": '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+        "word/document.xml": f'<?xml version="1.0"?><w:document {W}><w:body>{corpo}</w:body></w:document>',
+        "word/_rels/document.xml.rels": '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>',
+        "word/header2.xml": f'<?xml version="1.0"?><w:hdr {W}><w:p><w:r><w:t>Fulana de Teste</w:t></w:r></w:p><w:p><w:r><w:t>OAB/SC 00.000</w:t></w:r></w:p><w:p><w:r><w:t>____________</w:t></w:r></w:p></w:hdr>',
+        "word/_rels/header2.xml.rels": '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>',
+        "word/footer1.xml": f'<?xml version="1.0"?><w:ftr {W}><w:p><w:r><w:t>E-mail: contato@exemplo.com</w:t></w:r></w:p><w:p><w:r><w:t>Contato: (00) 0 0000-0000</w:t></w:r></w:p></w:ftr>',
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, t in arqs.items():
+            z.writestr(n, t.encode("utf-8"))
+        z.writestr("word/media/image1.png", png_teste())
+    return buf.getvalue()
+
+
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
+
+def data_extenso(d):
+    return ("1º" if d.day == 1 else str(d.day)) + " de " + MESES[d.month - 1] + " de " + str(d.year)
+
+
+def conferir_docx(caminho):
+    """O .docx abre como pacote válido: partes obrigatórias e XML bem formado."""
+    with zipfile.ZipFile(caminho) as z:
+        nomes = set(z.namelist())
+        for n in ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml", "word/numbering.xml",
+                  "word/header1.xml", "word/footer1.xml", "word/media/logo.png", "word/media/marca.png"]:
+            assert n in nomes, n
+        for n in nomes:
+            if n.endswith(".xml") or n.endswith(".rels"):
+                minidom.parseString(z.read(n))
+        doc = z.read("word/document.xml").decode("utf-8")
+        cab = z.read("word/header1.xml").decode("utf-8")
+        rod = z.read("word/footer1.xml").decode("utf-8")
+    return doc, cab, rod
 
 
 def porta_livre():
@@ -80,22 +157,22 @@ def main():
             pg.fill("#pzData", "2026-12-20")
             pg.dispatch_event("#pzData", "change")
 
-            pg.click("[data-aba=parcelas]")
+            aba(pg, "parcelas")
             pg.fill("#colar", relatorio)
             pg.click("#bImp")
             msg = pg.inner_text("#impMsg")
             assert "8 parcela(s)" in msg and "Confere" in msg, msg
 
-            pg.click("[data-aba=criterio]")
+            aba(pg, "criterio")
             pg.fill("[data-c=fonte]", "Sentença, evento 120")
             pg.click("#bCGJ")
             pg.fill("[data-c=juros]", "1")
             pg.fill("[data-c=multa]", "2")
 
-            pg.click("[data-aba=eventos]")
+            aba(pg, "eventos")
             pg.click('[data-ath="0"]')  # honorários de sucumbência (honorários fixados em decisão)
 
-            pg.click("[data-aba=calculo]")
+            aba(pg, "calculo")
             pg.wait_for_timeout(300)
             pg.fill("#dCalc", "2025-06-01")
             pg.click("#bCalc")
@@ -105,7 +182,7 @@ def main():
             pg.reload()
             pg.wait_for_timeout(500)
             pg.click("#lista button[data-id]")
-            assert pg.eval_on_selector("[role=tab][aria-selected=true]", "e => e.textContent") == "Cálculo"
+            assert pg.eval_on_selector("[data-sec][aria-selected=true]", "e => e.textContent") == "Cálculo"
             pg.click("#bAtualizar")
             pg.wait_for_timeout(300)
             total_novo = pg.inner_text(".big")
@@ -124,7 +201,7 @@ def main():
             pg.fill("[data-k=numero]", "0000001-11.2025.8.24.0001")
             pg.fill('[data-pt="ativo"]', "ESCOLA FICTICIA LTDA")
             pg.fill('[data-pt="passivo"]', "FULANO FICTICIO e BELTRANA FICTICIA")
-            pg.click("[data-aba=parcelas]")
+            aba(pg, "parcelas")
             pg.click("#bAddP")
             pg.fill('[data-pi="0"][data-pk="descricao"]', "Mensalidade 10/2022")
             pg.dispatch_event('[data-pi="0"][data-pk="descricao"]', "change")
@@ -138,7 +215,7 @@ def main():
             pg.fill('[data-pi="1"][data-pk="valor"]', "1000")
             pg.dispatch_event('[data-pi="1"][data-pk="valor"]', "change")
 
-            pg.click("[data-aba=criterio]")
+            aba(pg, "criterio")
             pg.fill("[data-c=fonte]", "Despacho, evento 83")
             pg.click("#bIpcaSelic")
             assert pg.eval_on_selector("[data-c=jurosTipo]", "e => e.value") == "selic-correcao"
@@ -148,7 +225,7 @@ def main():
             pg.fill("[data-c=multa]", "2")
             pg.fill("[data-c=fonteMulta]", "Contrato, cláusula 7ª")
 
-            pg.click("[data-aba=eventos]")
+            aba(pg, "eventos")
             pg.click('[data-add="despesas"]')
             pg.click('[data-add="despesas"]')
             for i, (d, v, ds, ev) in enumerate([("2024-03-01", "80", "Diligência", "guia, evento 30"), ("2023-02-01", "200", "Custas iniciais", "evento 3")]):
@@ -185,7 +262,7 @@ def main():
             mt.nth(3).fill("impugnação, evento 120")
             mt.nth(3).dispatch_event("change")
 
-            pg.click("[data-aba=calculo]")
+            aba(pg, "calculo")
             pg.wait_for_timeout(300)
             pg.fill("#obsFinais", "Cálculo elaborado conforme o despacho do evento 83.")
             pg.dispatch_event("#obsFinais", "change")
@@ -208,9 +285,9 @@ def main():
             # art. 523: duas linhas por rubrica (uma por executado), valor contado uma vez
             linhas523 = pg.eval_on_selector_all("#memoria h4", "hs => hs.map(h => h.textContent)")
             assert any("art. 523" in h for h in linhas523)
-            pg.click("[data-aba=criterio]")
+            aba(pg, "criterio")
             pg.fill("[data-c=multaDemonstracao]", "acolhida na sentença, evento 50; valor de partida sem multa")
-            pg.click("[data-aba=calculo]")
+            aba(pg, "calculo")
             pg.fill("#dCalc", "2026-12-01")
             pg.click("#bCalc")
             pg.wait_for_timeout(300)
@@ -219,35 +296,152 @@ def main():
             pg.emulate_media(media="print")
             pg.pdf(path=str(SAIDA / "memoria-v2.pdf"), prefer_css_page_size=True)
             pg.emulate_media(media="screen")
+            pg.click("#bSalvarH")
+            total_v2 = pg.inner_text(".big").replace("\xa0", " ")
+
+            # ---------- petições ----------
+            respostas = []  # respostas para prompt/confirm, na ordem; alert só é aceito
+            def dialogo(d):
+                if d.type == "prompt":
+                    d.accept(respostas.pop(0) if respostas else d.default_value)
+                else:
+                    d.accept()
+            pg.on("dialog", dialogo)
+            # Meus dados: advogado, cidade, cliente e logo
+            pg.click("#bPerfil")
+            pg.click("#bAddAdv")
+            pg.fill('[data-adv="0"][data-ak="nome"]', "Fulana de Teste")
+            pg.fill('[data-adv="0"][data-ak="oab"]', "00.000")
+            pg.select_option('[data-adv="0"][data-ak="tratamento"]', "advogada")
+            pg.dispatch_event('[data-adv="0"][data-ak="tratamento"]', "input")
+            pg.fill("[data-pf=cidade]", "Cidade Fictícia")
+            pg.fill("[data-pf=email]", "contato@exemplo.com")
+            pg.click("#bAddCli")
+            pg.fill('[data-cli="0"][data-ck="nome"]', "ESCOLA FICTICIA LTDA")
+            pg.fill('[data-cli="0"][data-ck="qualificacao"]', "pessoa jurídica de direito privado, inscrita no CNPJ sob o nº 00.000.000/0001-00")
+            pg.fill('[data-cli="0"][data-ck="banco"]', "ESCOLA FICTICIA LTDA\nBanco: 000\nAgência: 0000\nConta: 00000-0")
+            pg.set_input_files("#fLogo", files=[{"name": "logo.png", "mimeType": "image/png", "buffer": png_teste()}])
+            pg.wait_for_selector(".logo-prev img")
+            pg.wait_for_selector("#tbPrev .f-marca img")  # marca d'água na prévia
+            # processo: juízo e petição a partir do modelo
+            pg.click("#lista button:has-text('0000001-11.2025')")
+            aba(pg, "processo")
+            pg.fill("[data-k=juizo]", "2ª Vara Cível da Comarca de Cidade Fictícia/SC")
+            aba(pg, "peticoes")
+            pg.click("#bNovaPet")
+            pg.click('[data-usarmod="pad-alvara-pesquisa-bens"]')
+            pg.wait_for_selector("#petCorpo [data-campo]")
+            txt = pg.inner_text("#petCorpo")
+            hoje_ext = data_extenso(datetime.date.today())
+            for esperado in ["AO JUÍZO DE DIREITO DA 2ª VARA CÍVEL DA COMARCA DE CIDADE FICTÍCIA/SC", "Autos n. 0000001-11.2025.8.24.0001",
+                             "ESCOLA FICTICIA LTDA", "FULANO FICTICIO e BELTRANA FICTICIA", "por meio de sua advogada que esta subscreve",
+                             "em execução de título extrajudicial que move contra", "Agência: 0000", "Total devido", total_v2,
+                             "Cidade Fictícia, " + hoje_ext + ".", "Fulana de Teste", "OAB/SC nº 00.000", "[número do evento]"]:
+                assert esperado in txt, (esperado, txt[:400])
+            pend = pg.inner_text("#petPend")
+            assert "[número do evento]" in pend, pend
+            # completar o trecho amarelo: clicar seleciona; digitar por cima tira o destaque
+            pg.click("#petCorpo .preencher")
+            pg.keyboard.type("86")
+            pg.wait_for_timeout(700)
+            assert pg.locator("#petCorpo .preencher").count() == 0
+            assert "Nada pendente" in pg.inner_text("#petPend")
+            # barra de formatação: valor por extenso (prompt) e maiúsculas
+            pg.click("#petCorpo p:has-text('Termos em que')")
+            pg.keyboard.press("End")
+            respostas.append("517,67")
+            pg.click('[data-ed="extenso"]')
+            assert "R$ 517,67 (quinhentos e dezessete reais e sessenta e sete centavos)" in pg.inner_text("#petCorpo")
+            pg.wait_for_timeout(700)  # salvamento automático
+            pg.reload()
+            pg.wait_for_timeout(500)
+            pg.click("#lista button:has-text('0000001-11.2025')")
+            aba(pg, "peticoes")
+            pg.click("[data-petabrir]")
+            pg.wait_for_selector("#petCorpo [data-campo]")
+            t2 = pg.inner_text("#petCorpo")
+            assert "evento 86" in t2 and "quinhentos e dezessete" in t2, t2[:3000]
+            # Word
+            with pg.expect_download() as dl:
+                pg.click("#bPetWord")
+            dl.value.save_as(str(SAIDA / "peticao.docx"))
+            doc, cab, rod = conferir_docx(SAIDA / "peticao.docx")
+            assert "AO JUÍZO DE DIREITO DA 2ª VARA CÍVEL" in doc and "<w:tbl>" in doc and "evento 86" in doc and "w:firstLine=\"2268\"" in doc
+            assert "Fulana de Teste" in cab and 'name="Marca"' in cab and 'behindDoc="1"' in cab and "contato@exemplo.com" in rod
+            # PDF (impressão com timbre e marca d'água em cada página)
+            pg.evaluate("window.print = () => {}")
+            pg.click("#bPetPdf")
+            pg.wait_for_selector("body.imp-pet")
+            pg.emulate_media(media="print")
+            pg.pdf(path=str(SAIDA / "peticao.pdf"), prefer_css_page_size=True)
+            pg.emulate_media(media="screen")
+            pg.evaluate("document.body.classList.remove('imp-pet')")
+            # salvar como modelo: campos voltam a ser campos
+            respostas.append("Meu modelo de alvará")
+            pg.click("#bPetModelo")
+            pg.click("#bModelos")
+            assert "Meu modelo de alvará" in pg.inner_text("#main")
+            pg.click(".mod:has-text('Meu modelo de alvará') [data-modver]")
+            pg.wait_for_selector("#modCorpo .chip")
+            chips = pg.eval_on_selector_all("#modCorpo .chip", "cs => cs.map(c => c.dataset.campo)")
+            assert {"enderecamento", "autos", "exequente", "resumo_calculo", "dados_bancarios", "local_data", "assinatura"} <= set(chips), chips
+            pg.click("#bSalvaMod")
+            # importar modelo do Word
+            pg.set_input_files("#fDocxMod", files=[{"name": "Pedido de juntada.docx", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "buffer": docx_teste()}])
+            pg.wait_for_selector("#modCorpo .chip")
+            chips = pg.eval_on_selector_all("#modCorpo .chip", "cs => cs.map(c => c.dataset.campo)")
+            assert {"enderecamento", "autos", "exequente", "local_data", "assinatura"} <= set(chips), chips
+            assert "[número do processo]" in pg.inner_text("#modCorpo") and "0000003-33" not in pg.inner_text("#modCorpo")
+            assert pg.locator("#modCorpo p.q").count() == 1  # recuo de 4 cm reconhecido
+            pg.click("#bSalvaMod")
+            assert "Pedido de juntada" in pg.inner_text("#main")
+            pg.remove_listener("dialog", dialogo)
 
             # ---------- migração de dados antigos e reimpressão exata ----------
             antigo = processo_antigo()
-            pg.evaluate("""p => { const d = JSON.parse(localStorage.getItem('atualiza-calculo:v1')); d.processos.push(p);
-                                  localStorage.setItem('atualiza-calculo:v1', JSON.stringify(d)); }""", antigo)
             # salva um cálculo no histórico pela regra antiga, como se tivesse sido feito antes da versão 2
-            pg.evaluate("""() => { const d = JSON.parse(localStorage.getItem('atualiza-calculo:v1')); const p = d.processos.find(x => x.id === 'antigo1');
+            pg.evaluate("""async p => {
                 const snap = JSON.parse(JSON.stringify({numero: p.numero, partes: p.partes, origem: p.origem, criterio: p.criterio, parcelas: p.parcelas, pagamentos: p.pagamentos, despesas: p.despesas, acrescimos: p.acrescimos}));
-                localStorage.setItem('e2e-snap', JSON.stringify(snap)); }""")
-            pg.reload()
-            pg.wait_for_timeout(500)
-            pg.evaluate("""async () => { const snap = JSON.parse(localStorage.getItem('e2e-snap')); localStorage.removeItem('e2e-snap');
                 const ix = (await (await fetch('indices.json')).json()).series;
                 const r = Calc.calcular({...snap}, '2026-06-01', ix);
-                const d = JSON.parse(localStorage.getItem('atualiza-calculo:v1')); const p = d.processos.find(x => x.id === 'antigo1');
                 p.historico = [{dataCalculo: '2026-06-01', total: r.totais.total, salvoEm: '2026-06-01', totais: r.totais, snap, idx: ix}];
-                localStorage.setItem('atualiza-calculo:v1', JSON.stringify(d)); }""")
+                const d = __ac.dados(); d.processos.push(p); await __ac.substituir(d); }""", antigo)
             pg.reload()
             pg.wait_for_timeout(500)
             pg.click('#lista button[data-id="antigo1"]')
             pg.wait_for_timeout(300)
-            pg.click("[data-aba=criterio]")
+            aba(pg, "criterio")
             assert pg.eval_on_selector("[data-c=jurosTipo]", "e => e.value") == "selic-correcao"  # migrado
-            pg.click("[data-aba=eventos]")
+            aba(pg, "eventos")
             assert pg.locator(".hon").count() == 1  # sucumbência foi para honorários fixados em decisão
-            pg.click("[data-aba=calculo]")
+            aba(pg, "calculo")
             pg.wait_for_timeout(300)
             pg.click("[data-hver]")
             assert "Reprodução exata" in pg.inner_text("#saida .card")  # histórico antigo reimpresso pela regra antiga
+
+            # ---------- dados no localStorage (versões anteriores) passam para o IndexedDB ----------
+            ctx = b.new_context()
+            pg2 = ctx.new_page()
+            pg2.on("pageerror", lambda e: erros.append(str(e)))
+            pg2.goto(f"http://127.0.0.1:{porta}/")
+            pg2.wait_for_timeout(400)
+            pg2.evaluate("p => localStorage.setItem('atualiza-calculo:v1', JSON.stringify({processos: [p], ultimoBackup: null}))", processo_antigo())
+            pg2.reload()
+            pg2.wait_for_timeout(600)
+            assert pg2.locator('#lista button[data-id="antigo1"]').count() == 1
+            assert pg2.evaluate("localStorage.getItem('atualiza-calculo:v1')") is None  # copiado e retirado do localStorage
+            pg2.reload()
+            pg2.wait_for_timeout(500)
+            assert pg2.locator('#lista button[data-id="antigo1"]').count() == 1  # continua lá (IndexedDB)
+            # timbre importado de um Word: logo, advogado, e-mail e telefone
+            pg2.click("#bPerfil")
+            pg2.set_input_files("#fTimbreDocx", files=[{"name": "timbre.docx", "mimeType": "application/octet-stream", "buffer": docx_teste()}])
+            pg2.wait_for_selector(".logo-prev img")
+            assert pg2.input_value('[data-adv="0"][data-ak="nome"]') == "Fulana de Teste"
+            assert pg2.input_value('[data-adv="0"][data-ak="oab"]') == "00.000"
+            assert pg2.input_value("[data-pf=email]") == "contato@exemplo.com"
+            assert pg2.input_value("[data-pf=telefone]") == "(00) 0 0000-0000"
+            ctx.close()
             b.close()
     finally:
         srv.terminate()
@@ -255,7 +449,7 @@ def main():
     if erros:
         print("ERROS NA PÁGINA:", erros)
         sys.exit(1)
-    print(f"ok — total em 01/06/2025: {total_antigo}; atualizado: {total_novo}; PDFs em tests/saida/memoria.pdf e memoria-v2.pdf")
+    print(f"ok — total em 01/06/2025: {total_antigo}; atualizado: {total_novo}; saídas em tests/saida/ (memoria.pdf, memoria-v2.pdf, peticao.docx, peticao.pdf)")
 
 
 if __name__ == "__main__":

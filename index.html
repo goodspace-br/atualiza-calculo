@@ -59,6 +59,8 @@ header .acts{display:flex;gap:8px;flex-wrap:wrap}
   <div id="indStatus">Carregando índices…</div>
   <div class="acts">
     <button class="btn ghost sm" id="bIntim">Intimações<span id="intBadge" class="badge" hidden></span></button>
+    <button class="btn ghost sm" id="bModelos">Modelos de petição</button>
+    <button class="btn ghost sm" id="bPerfil">Meus dados</button>
     <button class="btn ghost sm" id="bExport">Exportar backup</button>
     <label class="btn ghost sm" for="fImport" style="display:inline-flex;align-items:center">Importar backup</label>
     <input type="file" id="fImport" accept="application/json" hidden>
@@ -173,7 +175,121 @@ label.f textarea{min-height:80px;resize:vertical}
 }
 </style>
 
+<style>
+/* ---------- abas em dois níveis ---------- */
+.secoes{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0}
+.secoes button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;background:var(--bg);cursor:pointer;color:var(--muted);font-weight:600;font-size:15px}
+.secoes button[aria-selected=true]{background:var(--paper);color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
+.secoes+.tabs,.secoes+#painel{border-top:1px solid var(--line);padding-top:4px}
+.tabs.sub{margin-top:0}
+/* ---------- cartões de modelo / listas ---------- */
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.mod{display:flex;flex-direction:column;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.mod h4{margin:0;font-size:16px;line-height:1.25}.mod p{margin:0;font-size:14px;color:var(--muted);flex:1}
+.mod .row{margin-top:6px}.mod.sug{border-color:var(--acc);box-shadow:0 0 0 2px var(--soft)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;background:var(--soft);color:var(--acc)}
+.tag.warn{background:var(--warn-bg);color:var(--warn)}
+.cat{margin:18px 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.passo{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}
+.passo b{color:var(--acc)}
+/* ---------- editor ---------- */
+.ed{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;align-items:start}
+@media(max-width:1100px){.ed{grid-template-columns:1fr}}
+.ed-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.ed-top input.tit{flex:1 1 260px;min-height:40px;font-size:18px;font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.salvo{font-size:13px;color:var(--muted)}
+.barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px 8px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:10px}
+.grp{display:flex;flex-direction:column;gap:3px;padding-right:8px;border-right:1px solid var(--line)}
+.barra select[data-ed=fontName]{width:128px!important}.barra select[data-ed=estilo]{width:150px!important}
+.grp:last-child{border-right:0}
+.grp .ln{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+.grp .nm{font-size:11px;color:var(--muted);text-align:center;letter-spacing:.03em}
+.barra button,.barra select{min-height:32px;min-width:32px;padding:2px 7px;border:1px solid transparent;border-radius:6px;background:transparent;cursor:pointer;font-size:14px;color:var(--ink)}
+.barra select{border-color:var(--line);background:var(--bg)}
+.barra button:hover{border-color:var(--line);background:var(--bg)}
+.barra button.on{background:var(--soft);border-color:var(--acc)}
+.barra svg{width:16px;height:16px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6}
+.menu{position:relative;display:inline-block}
+.menu>div{display:none;position:absolute;top:100%;left:0;z-index:20;min-width:190px;max-height:360px;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0/.18);padding:4px}
+.menu.aberto>div{display:block}
+.menu>div button{display:block;width:100%;text-align:left;border-radius:6px}
+.menu>div .gt{font-size:11px;color:var(--muted);padding:6px 8px 2px;text-transform:uppercase}
+.menu>div.cores{min-width:0;grid-template-columns:repeat(6,26px);gap:4px;padding:6px}
+.menu.aberto>div.cores{display:grid}
+.cores button{min-width:26px!important;height:26px;padding:0!important;border:1px solid var(--line)!important}
+/* folha A4 */
+.folha-wrap{overflow:auto;background:light-dark(#e8eaee,#0b0f15);border-radius:12px;padding:18px}
+.folha{position:relative;width:21cm;max-width:100%;min-height:29.7cm;margin:0 auto;background:#fff;color:#000;box-shadow:0 2px 14px rgb(0 0 0/.18);padding:.75cm 2cm 1cm;font:12pt/1.5 "Times New Roman",Times,serif;font-variant-numeric:normal}
+.f-cab{display:flex;align-items:flex-start;gap:.4cm;border-bottom:1.3px solid #000;padding-bottom:4px;min-height:1cm}
+.f-cab.com-logo{padding-left:calc(50% - .4cm - var(--lw,2cm));}
+.f-cab img{height:3cm;width:auto;display:block}
+.f-cab .ln{font-size:11pt;line-height:1.25;padding-top:.5cm}
+.f-cab .ln p{margin:0}.f-cab .ln p:first-child{font-weight:700}
+.f-cab:not(.com-logo){justify-content:center;text-align:center}
+.f-marca{position:absolute;left:50%;top:14.85cm;transform:translate(-50%,-50%);pointer-events:none;z-index:0}
+.f-marca img{display:block;width:100%}
+.f-rod{margin:1cm auto 0;width:60%;border-top:1px solid #000;padding-top:2px;text-align:center;font:italic 10pt/1.3 Arial,sans-serif}
+.f-rod p{margin:0}
+.corpo{position:relative;z-index:1;min-height:20cm;margin-top:1.4cm;outline:none}
+.corpo p,.ip-corpo p{margin:0;text-align:justify;text-indent:1.25cm;line-height:1.5}
+.corpo p.c,.ip-corpo p.c{text-align:center;text-indent:0}
+.corpo p.d,.ip-corpo p.d{text-align:right;text-indent:0}
+.corpo p.s,.ip-corpo p.s{text-indent:0}
+.corpo p.q,.ip-corpo p.q{text-indent:4cm}
+.corpo p.cit,.ip-corpo p.cit{text-indent:0;margin-left:4cm;font-size:11pt;line-height:1.15;margin-bottom:6pt}
+.corpo p.nota,.ip-corpo p.nota{text-indent:0;text-align:left;font-size:10pt;line-height:1.2;margin:2pt 0 8pt}
+.corpo ul,.corpo ol,.ip-corpo ul,.ip-corpo ol{margin:0 0 0 1.25cm;padding-left:.6cm}
+.corpo li p,.ip-corpo li p{text-indent:0}
+.tab-calc{border-collapse:collapse;margin:6pt auto;width:80%;font-size:11pt;line-height:1.25}
+.tab-calc td{border:1px solid #8a929e;padding:2pt 6pt}
+.tab-calc td.num{text-align:right;white-space:nowrap}
+.tab-calc tr.tot td{background:#eef1f5}
+.tab-calc td p{text-indent:0}
+table.ass{width:100%;border-collapse:collapse;margin:4pt 0}table.ass td{width:50%;vertical-align:top;padding:0 4pt}
+table.ass td p{text-indent:0;text-align:center}
+.corpo [data-campo]{background:#e7f1ff;border-radius:2px;box-shadow:0 0 0 1px #c6dcfb}
+.corpo div[data-campo]{display:block;padding:1px 0}
+.corpo .falta{background:#ffe08a;color:#5a3e00;border-radius:2px;box-shadow:0 0 0 1px #e8b400}
+.corpo .preencher{background:#fff3b0;border-radius:2px;box-shadow:0 0 0 1px #f0d060}
+.corpo .chip{background:#e7f1ff;color:#0b4a9c;border:1px solid #a9c8f5;border-radius:4px;padding:0 4px;font:600 10pt/1.4 "Public Sans",system-ui,sans-serif;white-space:nowrap;cursor:default}
+.sem-marcas .corpo [data-campo],.sem-marcas .corpo .chip{background:none;box-shadow:none}
+.ed-lado .card{padding:14px 16px}.ed-lado h3{font-size:15px;margin:0 0 8px}
+.pend{list-style:none;margin:0;padding:0;font-size:14px}.pend li{padding:5px 0;border-bottom:1px solid var(--line)}
+.pend li:last-child{border-bottom:0}.pend button{all:unset;cursor:pointer;color:var(--acc);font-weight:600}
+.pend .onde{display:block;font-size:12px;color:var(--muted)}
+.ok-msg{color:var(--acc);font-weight:600;font-size:14px}
+/* tela cheia */
+.ed-cheio{position:fixed;inset:0;z-index:100;background:var(--bg);overflow:auto;padding:12px max(2vw,12px) 40px}
+.ed-cheio .ed{grid-template-columns:minmax(0,1fr)}
+.ed-cheio .ed-lado{display:none}
+.ed-cheio .folha-wrap{padding:24px}
+.zoom-sel{margin-left:auto}
+/* meus dados */
+.logo-prev{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.logo-prev img{max-height:110px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px}
+.mini{transform-origin:top left}
+/* impressão da petição */
+#impPet{display:none}
+@media print{
+ body.imp-pet>*:not(#impPet){display:none!important}
+ body.imp-pet #impPet{display:block;color:#000;background:#fff}
+ body.imp-pet{background:#fff}
+ .ip-cab{position:fixed;top:0;left:0;right:0;padding:.75cm 2cm 0;font:12pt/1.5 "Times New Roman",serif}
+ .ip-rod{position:fixed;bottom:0;left:0;right:0;padding:0 2cm .6cm}
+ .ip-rod .f-rod{margin:0 auto}
+ .ip-marca{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:0}
+ .ip-marca img{display:block;width:100%}
+ .ip-t{width:100%;border-collapse:collapse;position:relative;z-index:1}
+ .ip-t>thead>tr>td,.ip-t>tfoot>tr>td,.ip-t>tbody>tr>td{padding:0 2cm}
+ .ip-corpo{font:12pt/1.5 "Times New Roman",Times,serif}
+ .ip-corpo [data-campo],.ip-corpo .falta,.ip-corpo .preencher{background:none!important;box-shadow:none!important;color:inherit!important}
+}
+</style>
+<div id="impPet"></div>
+
 <script src="calc.js?v=20261206c"></script>
+<script src="peticoes.js?v=20261206b"></script>
+<script src="modelos.js?v=20261206b"></script>
 <script src="djen.js?v=20261206d"></script>
 <script src="prazos.js?v=20261206a"></script>
 <script>
@@ -201,7 +317,12 @@ const AJUDA_JUROS = {
 
 let db = {processos: [], ultimoBackup: null};
 let indices = {}, indInfo = null;
-let atual = null, aba = 'processo', ultimoRes = null, tela = null; // tela: null | 'intimacoes'
+let atual = null, aba = 'processo', ultimoRes = null, tela = null; // tela: null | 'intimacoes' | 'perfil' | 'modelos'
+let ultAbaCalc = 'criterio';
+const ABAS_CALC = ['criterio', 'parcelas', 'eventos', 'calculo'];
+const secaoDe = (a) => ABAS_CALC.includes(a) ? 'calculo' : a;
+// petições do processo: {modo:'lista'|'escolher'|'editar', id, sugestao}; modelos: {modo:'lista'|'editar', id, novo}
+let petUi = {modo: 'lista'}, modUi = {modo: 'lista'};
 const UFS = ['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
 // Partes em dois campos (polo ativo / passivo). "partes" continua existindo, derivado, para busca,
 // histórico antigo e compatibilidade. Dados antigos: "A x B" vira ativo A / passivo B; sem " x ", passivo.
@@ -238,8 +359,21 @@ function migrarV2(p) {
 function novoHonorario(p, o) {
   return Object.assign({id: uid(), ativo: true, descricao: 'Honorários', percentual: '', fonte: '', base: 'debito', valorCausa: '', dataAjuizamento: '', jurosDesde: '', valorFixo: '', dataFixo: '', devedores: pessoasPassivo(p).join(', ')}, o || {});
 }
+// Petições (06/12/2026): perfil do advogado/timbre, modelos do usuário e petições por processo.
+function migrarPet(p) {
+  if (!Array.isArray(p.peticoes)) p.peticoes = [];
+  ['juizo', 'autosOriginarios', 'qualifAtivo', 'qualifPassivo'].forEach((k) => { if (typeof p[k] !== 'string') p[k] = ''; });
+  if (!p.tratamento) p.tratamento = 'neutro';
+}
+function garantirPet() {
+  const pf = db.perfil = Object.assign({advogados: [], cidade: '', email: '', telefone: '', clientes: []}, db.perfil || {});
+  pf.timbre = Object.assign({logo: '', marca: true, intensidade: 22, cabecalho: '', rodape: ''}, pf.timbre || {});
+  if (!Array.isArray(pf.advogados)) pf.advogados = []; if (!Array.isArray(pf.clientes)) pf.clientes = [];
+  if (!Array.isArray(db.modelos)) db.modelos = [];
+}
 function garantirDjen() {
-  (db.processos || []).forEach((p) => { migrarPartes(p); migrarV2(p); }); db.djen = Object.assign({oab: '', uf: 'SC', ultimaBusca: '', itens: []}, db.djen || {}); if (!Array.isArray(db.djen.itens)) db.djen.itens = []; if (typeof db.feriadosExtras !== 'string') db.feriadosExtras = ''; }
+  garantirPet();
+  (db.processos || []).forEach((p) => { migrarPartes(p); migrarV2(p); migrarPet(p); }); db.djen = Object.assign({oab: '', uf: 'SC', ultimaBusca: '', itens: []}, db.djen || {}); if (!Array.isArray(db.djen.itens)) db.djen.itens = []; if (typeof db.feriadosExtras !== 'string') db.feriadosExtras = ''; }
 const temPrazos = () => typeof Prazos !== 'undefined' && typeof Prazos.vencimento === 'function';
 const extrasFeriados = () => (temPrazos() ? Prazos.lerExtras(db.feriadosExtras).dias : {});
 
@@ -254,15 +388,40 @@ const dBR = (s) => s ? s.split('-').reverse().join('/') : '';
 const parseBR = (s) => { s = String(s).trim().replace(/\s/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isNaN(n) ? 0 : n; };
 const diasDesde = (s) => s ? Math.round((new Date(hoje()) - new Date(s.slice(0, 10))) / 86400000) : null;
 
-function carregar() {
-  try { const d = JSON.parse(localStorage.getItem(LS)); if (d && Array.isArray(d.processos)) db = d; } catch (e) { banner('Não foi possível ler os dados salvos neste navegador.'); }
+// Armazenamento: IndexedDB do navegador (cabe muito mais que o localStorage, necessário para petições e
+// timbre). Dados antigos do localStorage são copiados na primeira abertura e só então apagados de lá.
+// Sem IndexedDB (navegador antigo/modo restrito), continua no localStorage.
+let idb = null;
+function abrirIdb() {
+  return new Promise((ok, erro) => {
+    if (!window.indexedDB) return erro(new Error('sem IndexedDB'));
+    const r = indexedDB.open('atualiza-calculo', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('dados');
+    r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error); r.onblocked = () => erro(new Error('bloqueado'));
+  });
+}
+const idbReq = (modo, f) => new Promise((ok, erro) => { const tx = idb.transaction('dados', modo), st = tx.objectStore('dados'), r = f(st); tx.oncomplete = () => ok(r && r.result); tx.onerror = () => erro(tx.error); tx.onabort = () => erro(tx.error); });
+async function carregar() {
+  let d = null, doLocal = false;
+  try { idb = await abrirIdb(); d = await idbReq('readonly', (st) => st.get('db')); } catch (e) { idb = null; }
+  if (!d) { try { d = JSON.parse(localStorage.getItem(LS)); doLocal = !!d; } catch (e) { banner('Não foi possível ler os dados salvos neste navegador.'); } }
+  if (d && Array.isArray(d.processos)) db = d;
   garantirDjen();
+  if (doLocal && idb) {
+    try { await gravar(); const conf = await idbReq('readonly', (st) => st.get('db')); if (conf && conf.processos.length === db.processos.length) localStorage.removeItem(LS); } catch (e) { /* fica no localStorage */ }
+  }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* opcional */ }
 }
 let tSalvar = null;
-function gravar() {
+async function gravar() {
   clearTimeout(tSalvar); tSalvar = null;
-  try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { banner('Falha ao salvar no navegador. Exporte o backup agora.'); }
+  if (idb) {
+    try { await idbReq('readwrite', (st) => st.put(db, 'db')); return; } catch (e) { banner('Falha ao salvar no navegador. Exporte o backup agora.'); return; }
+  }
+  try { localStorage.setItem(LS, JSON.stringify(db)); } catch (e) { banner('Falha ao salvar no navegador (espaço cheio?). Exporte o backup agora.'); }
 }
+// ganchos para os testes automáticos (os dados continuam só neste navegador)
+window.__ac = {dados: () => db, substituir: async (d) => { db = d; garantirDjen(); await gravar(); }};
 function salvar(imediato) {
   if (imediato) return gravar();
   clearTimeout(tSalvar);
@@ -296,7 +455,8 @@ async function carregarIndices() {
 function novoProcesso() {
   return {id: uid(), numero: '', partes: '', ativo: '', passivo: '', origem: 'execucao', fase: FASES[0], prazo: {descricao: '', data: ''}, anotacoes: '', criado: hoje(),
     criterio: {versao: 2, fonte: '', indices: [], fonteCorrecao: '', jurosTipo: 'fixo', juros: '', jurosNegativo: 'zerar', fonteJuros: '', multa: '', fonteMulta: '', multaDemonstracao: '', obs: ''},
-    parcelas: [], pagamentos: [], despesas: [], honorarios: [], acrescimos: [], historico: [], valorAnterior: {data: '', valor: ''}, obsFinais: ''};
+    parcelas: [], pagamentos: [], despesas: [], honorarios: [], acrescimos: [], historico: [], valorAnterior: {data: '', valor: ''}, obsFinais: '',
+    juizo: '', autosOriginarios: '', qualifAtivo: '', qualifPassivo: '', tratamento: 'neutro', peticoes: []};
 }
 const proc = () => db.processos.find((p) => p.id === atual);
 const soDig = (s) => String(s || '').replace(/\D/g, '');
@@ -344,22 +504,28 @@ function render() {
   renderLista();
   atualizarBadge();
   if (tela === 'intimacoes') return telaIntimacoes();
+  if (tela === 'perfil') return telaPerfil();
+  if (tela === 'modelos') return telaModelos();
   const p = proc();
   if (!p) {
-    $('#main').innerHTML = '<div class="inicio"><h2>Atualização de cálculos, sempre desde a origem</h2><p>Cadastre o processo, informe as parcelas da instituição e o critério do contrato ou da sentença. A ferramenta corrige, aplica juros e multa e gera a memória de cálculo para juntar aos autos.</p><button class="btn pri" id="bNovo2">+ Novo processo</button></div>';
+    $('#main').innerHTML = '<div class="inicio"><h2>Cálculos e petições, a partir do processo</h2><p>Escolha um processo na lista (ou cadastre um novo) e, nas abas, faça o <b>cálculo</b> desde a origem, elabore <b>petições</b> a partir dos modelos e acompanhe as <b>intimações</b>.</p><button class="btn pri" id="bNovo2">+ Novo processo</button>' +
+      (!db.perfil.advogados.length ? '<p class="hint" style="margin-top:18px">Primeira vez? Preencha <b>Meus dados</b> (advogado, cidade, timbre): eles entram automaticamente nas petições.</p>' : '') + '</div>';
     $('#bNovo2').onclick = criar;
     return;
   }
   const ult = p.historico[p.historico.length - 1];
   const dUlt = ult ? diasDesde(ult.dataCalculo) : 0;
   const nInt = intimDe(p).length, nNovas = novasDe(p);
-  const abas = [['processo', 'Processo'], ['criterio', 'Critério'], ['parcelas', 'Parcelas (' + p.parcelas.length + ')'], ['eventos', 'Pagamentos e acréscimos'], ['calculo', 'Cálculo'], ['intimacoes', 'Intimações (' + nInt + ')' + (nNovas ? '<span class="badge">' + nNovas + '</span>' : '')]];
+  const sec = secaoDe(aba); if (sec === 'calculo') ultAbaCalc = aba;
+  const secoes = [['processo', 'Processo'], ['calculo', 'Cálculo'], ['peticoes', 'Petições (' + p.peticoes.length + ')'], ['intimacoes', 'Intimações (' + nInt + ')' + (nNovas ? '<span class="badge">' + nNovas + '</span>' : '')]];
+  const subs = [['criterio', '1. Critério'], ['parcelas', '2. Parcelas (' + p.parcelas.length + ')'], ['eventos', '3. Pagamentos e acréscimos'], ['calculo', '4. Resultado e memória']];
   $('#main').innerHTML =
     '<div class="titulo"><h2>' + esc(p.numero || 'Novo processo') + '</h2><button class="btn sm del noprint" id="bExcluir">Excluir processo</button></div>' +
     (ult ? '<div class="ultcalc noprint"><span>Último cálculo salvo: <b>' + brl(ult.total) + '</b> com data-base ' + dBR(ult.dataCalculo) + (dUlt ? ' (há ' + dUlt + (dUlt === 1 ? ' dia' : ' dias') + ')' : '') + '</span><button class="btn pri sm" id="bAtualizar">Atualizar para hoje</button></div>' : '') +
-    '<div class="tabs" role="tablist">' + abas.map(([k, t]) => '<button role="tab" data-aba="' + k + '" aria-selected="' + (aba === k) + '">' + t + '</button>').join('') + '</div>' +
-    '<div id="painel"></div>';
-  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc})[aba](p);
+    '<div class="secoes noprint" role="tablist" aria-label="O que fazer neste processo">' + secoes.map(([k, t]) => '<button role="tab" data-sec="' + k + '" aria-selected="' + (sec === k) + '">' + t + '</button>').join('') + '</div>' +
+    (sec === 'calculo' ? '<div class="tabs sub" role="tablist" aria-label="Etapas do cálculo">' + subs.map(([k, t]) => '<button role="tab" data-aba="' + k + '" aria-selected="' + (aba === k) + '">' + t + '</button>').join('') + '</div>' : '') +
+    '<div id="painel"' + (sec === 'calculo' ? '' : ' style="padding-top:16px"') + '></div>';
+  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc, peticoes: telaPeticoes})[aba](p);
   const ba = $('#bAtualizar');
   if (ba) ba.onclick = () => { aba = 'calculo'; render(); const d = $('#dCalc'); if (d && d.value !== hoje()) { d.value = hoje(); calcular(p); } window.scrollTo(0, 0); };
 }
@@ -382,8 +548,24 @@ function telaProcesso(p) {
     campo('Do que é o prazo', '<input id="pzDesc" value="' + esc((p.prazo || {}).descricao) + '" placeholder="Ex.: Manifestar sobre a impugnação">') +
     campo('Data final', '<input type="date" id="pzData" value="' + esc((p.prazo || {}).data) + '">') +
     '</div><div class="row"><span id="pzStatus">' + prazoHtml(p).replace('class="pz', 'class="hint pz') + '</span>' + ((p.prazo || {}).data ? '<button class="btn sm" id="pzLimpar" style="margin-left:auto">Prazo cumprido / limpar</button>' : '') + '</div></div>' +
-    '<div class="card">' + campo('Anotações', '<textarea data-k="anotacoes">' + esc(p.anotacoes) + '</textarea>') + '</div>';
+    '<div class="card">' + campo('Anotações', '<textarea data-k="anotacoes">' + esc(p.anotacoes) + '</textarea>') + '</div>' +
+    (() => {
+      const orgaos = [...new Set(intimDe(p).map((x) => x.orgao).filter(Boolean))];
+      const cli = typeof Peticoes !== 'undefined' ? Peticoes.clienteDe(p, db.perfil) : null;
+      return '<div class="card"><h3>Dados para as petições</h3><p class="hint" style="margin:-6px 0 12px">Preenchidos uma vez, entram automaticamente em todas as petições deste processo.</p><div class="grid">' +
+        campo('Juízo', '<input data-k="juizo" value="' + esc(p.juizo) + '" placeholder="Ex.: 2ª Vara Cível da Comarca de Cidade/UF">', 'Vira o endereçamento: "AO JUÍZO DE DIREITO DA …".' +
+          (!p.juizo && orgaos.length ? ' Das intimações: ' + orgaos.map((o) => '<button class="btn sm" type="button" data-usarjuizo="' + esc(o) + '">Usar "' + esc(o) + '"</button>').join(' ') : '')) +
+        campo('Autos de origem (monitória)', '<input data-k="autosOriginarios" value="' + esc(p.autosOriginarios) + '" placeholder="Número do processo de conhecimento">', 'Usado no pedido de cumprimento de sentença.') +
+        campo('Como chamar o polo passivo no texto', '<select data-k="tratamento">' + Object.entries(Peticoes.TRATAMENTOS).map(([k, t]) => '<option value="' + k + '"' + (p.tratamento === k ? ' selected' : '') + '>' + t + (k === 'neutro' ? ' (padrão)' : '') + '</option>').join('') + '</select>') +
+        '</div><div class="grid" style="margin-top:12px">' +
+        campo('Qualificação do polo ativo', '<textarea data-k="qualifAtivo" placeholder="' + (cli && cli.qualificacao ? 'Vazio = a do cliente em Meus dados' : 'Ex.: pessoa jurídica de direito privado, inscrita no CNPJ…') + '">' + esc(p.qualifAtivo) + '</textarea>',
+          cli ? 'Cliente reconhecido em Meus dados: ' + esc(cli.nome) + '. Deixe vazio para usar a qualificação de lá.' : 'Dica: cadastre o cliente em Meus dados para não repetir a qualificação em cada processo.') +
+        campo('Qualificação do polo passivo', '<textarea data-k="qualifPassivo" placeholder="Ex.: brasileiro(a), estado civil, profissão, CPF, endereço">' + esc(p.qualifPassivo) + '</textarea>', 'Usada no pedido de cumprimento de sentença.') +
+        '</div></div>';
+    })();
   ligarCampos(p);
+  document.querySelectorAll('#painel [data-usarjuizo]').forEach((b) => b.onclick = () => { p.juizo = b.dataset.usarjuizo.replace(/\s*\([A-Z]{2,5}\)\s*$/, ''); salvar(); render(); });
+  const tr = $('#painel [data-k="tratamento"]'); if (tr) tr.onchange = () => { p.tratamento = tr.value; salvar(); };
   document.querySelectorAll('#painel [data-pt]').forEach((el) => el.oninput = () => { p[el.dataset.pt] = el.value; syncPartes(p); salvar(); renderLista(); });
   const so = $('#painel [data-k="origem"]'); if (so) so.addEventListener('change', () => render()); // rótulos dos polos mudam com a origem
   const pz = () => { p.prazo = {descricao: $('#pzDesc').value, data: $('#pzData').value}; salvar(); renderLista(); $('#pzStatus').innerHTML = prazoHtml(p).replace('class="pz', 'class="hint pz'); };
@@ -862,6 +1044,7 @@ function itemIntimHtml(it) {
     sugestoesHtml(it) +
     '<details><summary>' + esc(resumo) + (it.texto.length > 180 ? '…' : '') + '</summary><div class="txt">' + esc(it.texto) + '</div></details>' +
     '<div class="row" style="margin-top:6px"><button class="btn sm" data-lida="' + esc(it.id) + '">' + (it.lida ? 'Marcar como não lida' : 'Marcar como lida') + '</button>' +
+    (db.processos.some((x) => soDig(x.numero) === it.processo) ? '<button class="btn sm" data-responder="' + esc(it.id) + '">Responder com petição</button>' : '') +
     (it.link ? '<a class="btn sm" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center">Abrir no DJEN</a>' : '') + '</div></div>';
 }
 function grupoIntimHtml(numero, itens, dentro) {
@@ -939,6 +1122,542 @@ async function buscarDjen() {
   }
 }
 
+// ---------- petições: utilidades ----------
+const temPet = () => typeof Peticoes !== 'undefined' && typeof Peticoes.gerarDocx === 'function' && typeof Modelos !== 'undefined';
+const todosModelos = () => [...db.modelos, ...Modelos.MODELOS];
+const modeloPor = (id) => todosModelos().find((m) => m.id === id);
+function sugerirModelo(texto) {
+  const t = String(texto || '').toLowerCase();
+  if (/embargos/.test(t) && /monit/.test(t)) return 'pad-impugnacao-embargos-monitorios';
+  if (/[óo]bito|falecimento|faleceu|esp[óo]lio/.test(t)) return 'pad-suspensao-inventario';
+  if (/novo endere[çc]o|n[ãa]o localizad|mudou-se|endere[çc]o atualizado/.test(t)) return 'pad-intimacao-novo-endereco';
+  if (/dados banc[áa]rios|alvar[áa]|transfer[êe]ncia d[oe] valor/.test(t)) return 'pad-dados-bancarios-alvara';
+  if (/(sisbajud|bloqueio)/.test(t) && /(infrut|negativ|insuficien|sem [êe]xito|n[ãa]o h[áa] saldo|inexit)/.test(t)) return 'pad-renajud';
+  if (/c[áa]lculo atualizado|d[ée]bito atualizado|planilha atualizada/.test(t)) return 'pad-juntada-calculo';
+  if (/acordo/.test(t)) return 'pad-acordo';
+  if (/tr[âa]nsito em julgado/.test(t)) return 'pad-cumprimento-sentenca';
+  return '';
+}
+function advPadrao() { const a = db.perfil.advogados.filter((x) => x.nome); return a.find((x) => x.padrao) || a[0] || null; }
+function textoCab() { const t = db.perfil.timbre; if (t.cabecalho.trim()) return t.cabecalho; const a = advPadrao(); return a ? a.nome + '\nOAB/' + (a.uf || 'UF') + ' ' + (a.oab || '') : ''; }
+function textoRod() { const t = db.perfil.timbre, pf = db.perfil; if (t.rodape.trim()) return t.rodape; return [pf.email ? 'E-mail: ' + pf.email : '', pf.telefone ? 'Contato: ' + pf.telefone : ''].filter(Boolean).join('\n'); }
+const linhasDe = (s) => String(s || '').split('\n').map((l) => l.trim()).filter(Boolean);
+const carregarImg = (src) => new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Imagem inválida.')); i.src = src; });
+function dataUrlBytes(u) { const b = atob(u.split(',')[1]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+function baixar(blob, nome) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const nomeArq = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120);
+// imagem (qualquer formato que o navegador abre) -> PNG em data URL, no máximo 600 px de altura
+async function paraPng(src) {
+  const img = await carregarImg(src), esc = Math.min(1, 600 / img.naturalHeight), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * esc)); c.height = Math.max(1, Math.round(img.naturalHeight * esc));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/png');
+}
+// logo + marca d'água clareada (mesma imagem na tela, no PDF e no Word)
+let cacheTimbre = {chave: null, v: null};
+async function timbre() {
+  const t = db.perfil.timbre, chave = t.logo.length + ':' + t.logo.slice(-60) + '|' + t.intensidade + '|' + t.marca;
+  if (cacheTimbre.chave === chave) return cacheTimbre.v;
+  const v = {logoUrl: '', marcaUrl: '', w: 0, h: 0};
+  if (t.logo) {
+    try {
+      const img = await carregarImg(t.logo); v.w = img.naturalWidth; v.h = img.naturalHeight; v.logoUrl = t.logo;
+      if (t.marca) {
+        const c = document.createElement('canvas'); c.width = v.w; c.height = v.h; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, v.w, v.h), k = Math.min(60, Math.max(5, Number(t.intensidade) || 22)) / 100;
+        for (let i = 0; i < d.data.length; i += 4) for (let j = 0; j < 3; j++) d.data[i + j] = 255 - (255 - d.data[i + j]) * k;
+        g.putImageData(d, 0, 0); v.marcaUrl = c.toDataURL('image/png');
+      }
+    } catch (e) { /* sem timbre */ }
+  }
+  cacheTimbre = {chave, v}; return v;
+}
+const cm = (emu) => (emu / 360000).toFixed(2) + 'cm';
+function cabHtml(tb) {
+  const linhas = linhasDe(textoCab()); if (!tb.logoUrl && !linhas.length) return '';
+  const m = Peticoes.medidasTimbre(tb.w, tb.h);
+  return '<div class="f-cab' + (tb.logoUrl ? ' com-logo' : '') + '" style="--lw:' + cm(m.logo.cx) + '">' + (tb.logoUrl ? '<img src="' + tb.logoUrl + '" alt="" style="width:' + cm(m.logo.cx) + ';height:' + cm(m.logo.cy) + '">' : '') +
+    '<div class="ln">' + linhas.map((l) => '<p>' + esc(l) + '</p>').join('') + '</div></div>';
+}
+function rodHtml() { const l = linhasDe(textoRod()); return l.length ? '<div class="f-rod">' + l.map((x) => '<p>' + esc(x) + '</p>').join('') + '</div>' : ''; }
+function folhaHtml(tb, idCorpo, editavel) {
+  const m = Peticoes.medidasTimbre(tb.w, tb.h);
+  return '<div class="folha">' + cabHtml(tb) + (tb.marcaUrl ? '<div class="f-marca" style="width:' + cm(m.marca.cx) + '"><img src="' + tb.marcaUrl + '" alt=""></div>' : '') +
+    '<div class="corpo" id="' + idCorpo + '"' + (editavel ? ' contenteditable="true" spellcheck="true" lang="pt-BR"' : '') + '></div>' + rodHtml() + '</div>';
+}
+
+// ---------- editor (barra no estilo do Word) ----------
+const FONTES = ['Times New Roman', 'Arial', 'Calibri', 'Cambria', 'Garamond', 'Georgia', 'Book Antiqua', 'Verdana', 'Courier New'];
+const TAMANHOS = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+const svg = (d) => '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="' + d + '" stroke-linecap="round"/></svg>';
+const ICON = {esq: svg('M2 3h12M2 6.3h8M2 9.6h12M2 13h8'), cen: svg('M2 3h12M4 6.3h8M2 9.6h12M4 13h8'), dir: svg('M2 3h12M6 6.3h8M2 9.6h12M6 13h8'), just: svg('M2 3h12M2 6.3h12M2 9.6h12M2 13h12'),
+  ul: svg('M6 4h8M6 8h8M6 12h8M2.5 4h.1M2.5 8h.1M2.5 12h.1'), ol: svg('M6 4h8M6 8h8M6 12h8M2 3l1-.5v3M1.8 9.5h2l-2 2.5h2'),
+  ind: svg('M2 3h12M7 6.3h7M7 9.6h7M2 13h12M2 6l2.5 1.8L2 9.6'), out: svg('M2 3h12M7 6.3h7M7 9.6h7M2 13h12M4.5 6L2 7.8l2.5 1.8'),
+  esp: svg('M7 3h7M7 8h7M7 13h7M3 2.5v11M1.5 4.3L3 2.5l1.5 1.8M1.5 11.7L3 13.5l1.5-1.8')};
+function camposMenu() {
+  const g = {}; Peticoes.CAMPOS.forEach((c) => (g[c.g] = g[c.g] || []).push(c));
+  return Object.entries(g).map(([n, cs]) => '<div class="gt">' + esc(n) + '</div>' + cs.map((c) => '<button type="button" data-ed="campo" data-v="' + c.k + '">' + esc(c.r) + '</button>').join('')).join('');
+}
+function barraHtml() {
+  const b = (cmd, rot, tit, extra) => '<button type="button" data-ed="' + cmd + '" title="' + tit + '" aria-label="' + tit + '"' + (extra || '') + '>' + rot + '</button>';
+  const cores = (cmd, lista) => lista.map(([c, n]) => '<button type="button" data-ed="' + cmd + '" data-v="' + c + '" title="' + n + '" aria-label="' + n + '" style="background:' + (c === 'transparent' ? 'repeating-linear-gradient(45deg,#fff 0 3px,#ccc 3px 6px)' : c) + '"></button>').join('');
+  const menu = (botao, itens, cls) => '<span class="menu">' + botao + '<div' + (cls ? ' class="' + cls + '"' : '') + '>' + itens + '</div></span>';
+  return '<div class="barra noprint" role="toolbar" aria-label="Formatação do texto">' +
+    '<div class="grp"><div class="ln"><select data-ed="fontName" aria-label="Fonte" style="width:150px">' + FONTES.map((f) => '<option>' + f + '</option>').join('') + '</select>' +
+      '<select data-ed="tamanho" aria-label="Tamanho da fonte">' + TAMANHOS.map((t) => '<option value="' + t + '"' + (t === 12 ? ' selected' : '') + '>' + String(t).replace('.', ',') + '</option>').join('') + '</select>' +
+      b('maior', 'A<sup>+</sup>', 'Aumentar fonte') + b('menor', 'A<sup>−</sup>', 'Diminuir fonte') +
+      menu(b('menu', 'Aa ▾', 'Maiúsculas e minúsculas'), b('caixa', 'MAIÚSCULAS', 'Tudo em maiúsculas', ' data-v="up"') + b('caixa', 'minúsculas', 'Tudo em minúsculas', ' data-v="low"') + b('caixa', 'Primeira Letra Maiúscula', 'Primeira letra de cada palavra', ' data-v="tit"') + b('caixa', 'Primeira letra da frase', 'Como numa frase', ' data-v="frase"')) +
+      b('removeFormat', '<s style="text-decoration-color:#c00">A</s>⌫', 'Limpar formatação') + '</div>' +
+      '<div class="ln">' + b('bold', '<b>N</b>', 'Negrito (Ctrl+B)') + b('italic', '<i style="font-family:serif">I</i>', 'Itálico (Ctrl+I)') + b('underline', '<u>S</u>', 'Sublinhado (Ctrl+U)') +
+      b('strikeThrough', '<s>ab</s>', 'Tachado') + b('subscript', 'x<sub>2</sub>', 'Subscrito') + b('superscript', 'x<sup>2</sup>', 'Sobrescrito') +
+      menu(b('menu', '<span style="background:#ff0;color:#000;padding:0 3px">ab</span>▾', 'Cor de realce do texto'), cores('hiliteColor', [['#ffff00', 'Amarelo'], ['#00ff00', 'Verde'], ['#00ffff', 'Azul-claro'], ['#ff99cc', 'Rosa'], ['#ffd8a8', 'Laranja'], ['transparent', 'Sem realce']]), 'cores') +
+      menu(b('menu', '<span style="border-bottom:3px solid #c00;padding:0 2px;font-weight:700">A</span>▾', 'Cor da fonte'), cores('foreColor', [['#000000', 'Preto'], ['#c00000', 'Vermelho'], ['#1f4e79', 'Azul'], ['#2e7d32', 'Verde'], ['#7f6000', 'Marrom'], ['#7f7f7f', 'Cinza']]), 'cores') +
+      '</div><div class="nm">Fonte</div></div>' +
+    '<div class="grp"><div class="ln">' + b('insertUnorderedList', ICON.ul, 'Marcadores') + b('insertOrderedList', ICON.ol, 'Numeração') + b('outdent', ICON.out, 'Diminuir recuo') + b('indent', ICON.ind, 'Aumentar recuo') +
+      '<select data-ed="estilo" aria-label="Estilo do parágrafo" style="width:170px"><option value="">Estilo do parágrafo…</option><option value="normal">Normal (recuo 1,25 cm)</option><option value="s">Sem recuo</option><option value="q">Qualificação (recuo 4 cm)</option><option value="c">Centralizado</option><option value="cit">Citação (recuo 4 cm, menor)</option><option value="d">À direita</option></select></div>' +
+      '<div class="ln">' + b('justifyLeft', ICON.esq, 'Alinhar à esquerda') + b('justifyCenter', ICON.cen, 'Centralizar') + b('justifyRight', ICON.dir, 'Alinhar à direita') + b('justifyFull', ICON.just, 'Justificar') +
+      menu(b('menu', ICON.esp + '▾', 'Espaçamento entre linhas'), ['1', '1.15', '1.5', '2'].map((v) => b('linha', v.replace('.', ','), 'Espaçamento ' + v.replace('.', ','), ' data-v="' + v + '"')).join('')) +
+      '</div><div class="nm">Parágrafo</div></div>' +
+    '<div class="grp"><div class="ln">' + menu(b('menu', '{ } Campo ▾', 'Inserir campo automático'), camposMenu()) + b('preencher', '[ ] A preencher', 'Marcar o trecho selecionado como "a preencher" (amarelo)') + '</div>' +
+      '<div class="ln">' + b('extenso', 'R$ por extenso', 'Inserir valor com extenso') + b('undo', '↶', 'Desfazer (Ctrl+Z)') + b('redo', '↷', 'Refazer (Ctrl+Y)') + '</div><div class="nm">Inserir</div></div>' +
+    '<div class="grp"><div class="ln">' + b('ampliar', '⤢ Ampliar', 'Ampliar para tela cheia (Esc fecha)') + '<select data-ed="zoom" aria-label="Zoom"><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="0.75">75%</option></select></div>' +
+      '<div class="ln">' + b('marcas', '¶ Destaques', 'Mostrar ou ocultar o destaque azul dos campos') + '</div><div class="nm">Exibir</div></div>' +
+    '</div>';
+}
+function limparColado(html) {
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  const OK = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SUB', 'SUP', 'UL', 'OL', 'LI', 'TABLE', 'TBODY', 'THEAD', 'TR', 'TD', 'TH', 'SPAN', 'DIV', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'FONT']);
+  const EST = ['font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'text-align', 'vertical-align', 'color', 'background-color', 'text-indent', 'margin-left'];
+  const limpar = (el) => [...el.childNodes].forEach((n) => {
+    if (n.nodeType === 8) return n.remove();
+    if (n.nodeType !== 1) return;
+    if (!OK.has(n.nodeName)) { if (/^(STYLE|SCRIPT|META|LINK|TITLE|XML|IMG|svg)$/i.test(n.nodeName) || n.nodeName.includes(':')) return n.remove(); limpar(n); n.replaceWith(...n.childNodes); return; }
+    const st = n.getAttribute('style') || '';
+    [...n.attributes].forEach((a) => { if (!['style', 'colspan', 'rowspan'].includes(a.name)) n.removeAttribute(a.name); });
+    const keep = st.split(';').map((s) => s.trim()).filter((s) => EST.includes(s.split(':')[0].trim().toLowerCase()) && !/mso|windowtext/i.test(s)).join(';');
+    if (keep) n.setAttribute('style', keep); else n.removeAttribute('style');
+    limpar(n);
+  });
+  limpar(d.body); return d.body.innerHTML;
+}
+function montarEditor(raiz, corpo, o) {
+  // o: {modo:'pet'|'modelo', aoMudar(), valores() -> {k:{v,falta}}}
+  let ultSel = null;
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* antigo */ }
+  const dentro = (n) => n && corpo.contains(n.nodeType === 1 ? n : n.parentNode);
+  document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.rangeCount && dentro(s.anchorNode)) ultSel = s.getRangeAt(0).cloneRange(); });
+  const restaurar = () => { corpo.focus({preventScroll: true}); if (ultSel) { const s = getSelection(); s.removeAllRanges(); s.addRange(ultSel); } };
+  const mudou = () => { limparMarcadores(); o.aoMudar(); };
+  function limparMarcadores() {
+    // só tira o destaque (sem mexer na estrutura), para o cursor não pular enquanto se digita
+    corpo.querySelectorAll('.preencher, span.falta').forEach((s) => {
+      const t = s.textContent;
+      if (t.includes('[') || t.includes(']')) return;
+      s.classList.remove('preencher', 'falta'); s.removeAttribute('data-campo');
+      if (!s.getAttribute('class')) s.removeAttribute('class');
+    });
+  }
+  function blocosSel() {
+    const s = getSelection(); if (!s.rangeCount) return [];
+    const r = s.getRangeAt(0);
+    let bs = [...corpo.querySelectorAll('p,li,h1,h2,h3,h4')].filter((b) => r.intersectsNode(b));
+    if (!bs.length) { document.execCommand('formatBlock', false, 'p'); const n = getSelection().anchorNode; const b = n && (n.nodeType === 1 ? n : n.parentNode).closest('p,li'); if (b && corpo.contains(b)) bs = [b]; }
+    return bs;
+  }
+  function aplicarTamanho(pt) {
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand('fontSize', false, '7');
+    corpo.querySelectorAll('font[size="7"]').forEach((f) => { const sp = document.createElement('span'); sp.style.fontSize = pt + 'pt'; sp.append(...f.childNodes); f.replaceWith(sp); });
+    corpo.querySelectorAll('span[style*="xxx-large"]').forEach((sp) => (sp.style.fontSize = pt + 'pt'));
+  }
+  function tamanhoAtual() { const s = getSelection(); const n = s.anchorNode; const el = n ? (n.nodeType === 1 ? n : n.parentNode) : corpo; return Math.round(parseFloat(getComputedStyle(el).fontSize) * 0.75 * 2) / 2; }
+  function transformar(modo) {
+    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
+    const r = s.getRangeAt(0); let sc = r.startContainer, so = r.startOffset, ec = r.endContainer, eo = r.endOffset;
+    if (ec.nodeType === 3 && eo < ec.length) ec.splitText(eo);
+    if (sc.nodeType === 3 && so > 0) { const n = sc.splitText(so); if (ec === sc) { ec = n; } sc = n; so = 0; }
+    const rr = document.createRange(); rr.setStart(sc, so); rr.setEnd(ec, ec.nodeType === 3 ? ec.length : eo);
+    const base = rr.commonAncestorContainer.nodeType === 3 ? rr.commonAncestorContainer.parentNode : rr.commonAncestorContainer;
+    const w = document.createTreeWalker(base, NodeFilter.SHOW_TEXT), nos = []; while (w.nextNode()) if (rr.intersectsNode(w.currentNode)) nos.push(w.currentNode);
+    const PEQ = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'a', 'o', 'para', 'por', 'com']);
+    let inicioPalavra = true, inicioFrase = true;
+    nos.forEach((n) => {
+      let t = n.nodeValue;
+      if (modo === 'up') t = t.toLocaleUpperCase('pt-BR');
+      else if (modo === 'low') t = t.toLocaleLowerCase('pt-BR');
+      else if (modo === 'tit') { t = t.toLocaleLowerCase('pt-BR').replace(/[\p{L}]+/gu, (p, i, all) => { const ini = i === 0 ? inicioPalavra : /\s/.test(all[i - 1]); return ini && !PEQ.has(p) ? p[0].toLocaleUpperCase('pt-BR') + p.slice(1) : p; }); inicioPalavra = /\s$/.test(n.nodeValue); }
+      else if (modo === 'frase') { t = t.toLocaleLowerCase('pt-BR').replace(/./gsu, (ch) => { if (inicioFrase && /\p{L}/u.test(ch)) { inicioFrase = false; return ch.toLocaleUpperCase('pt-BR'); } if (/[.!?]/.test(ch)) inicioFrase = true; return ch; }); }
+      n.nodeValue = t;
+    });
+    s.removeAllRanges(); s.addRange(rr);
+  }
+  function inserirCampo(k) {
+    const c = Peticoes.CAMPO[k]; if (!c) return;
+    if (o.modo === 'modelo') { document.execCommand('insertHTML', false, (c.bloco ? '<p>' : '') + '<span class="chip" contenteditable="false" data-campo="' + k + '">' + esc(c.r) + '</span>' + (c.bloco ? '</p>' : '&nbsp;')); return; }
+    const v = o.valores()[k], ok = v && !v.falta;
+    if (c.bloco) document.execCommand('insertHTML', false, ok ? '<div data-campo="' + k + '">' + v.v + '</div><p><br></p>' : '<div class="falta" data-campo="' + k + '"><p class="c">[' + esc(c.r) + ']</p></div><p><br></p>');
+    else document.execCommand('insertHTML', false, (ok ? '<span data-campo="' + k + '">' + v.v + '</span>' : '<span class="falta" data-campo="' + k + '">[' + esc(c.r) + ']</span>') + '&nbsp;');
+  }
+  function exec(cmd, v) {
+    restaurar();
+    switch (cmd) {
+      case 'fontName': document.execCommand('styleWithCSS', false, true); document.execCommand('fontName', false, v); break;
+      case 'tamanho': aplicarTamanho(parseFloat(v)); break;
+      case 'maior': case 'menor': { const a = tamanhoAtual(); const n = cmd === 'maior' ? TAMANHOS.find((x) => x > a) : [...TAMANHOS].reverse().find((x) => x < a); if (n) aplicarTamanho(n); break; }
+      case 'caixa': transformar(v); break;
+      case 'hiliteColor': case 'foreColor': document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, v); break;
+      case 'estilo': blocosSel().forEach((b) => { b.classList.remove('c', 's', 'q', 'cit', 'd', 'nota'); if (v !== 'normal') b.classList.add(v); b.style.textAlign = ''; b.style.textIndent = ''; b.style.marginLeft = ''; if (!b.getAttribute('class')) b.removeAttribute('class'); if (!b.getAttribute('style')) b.removeAttribute('style'); }); break;
+      case 'linha': blocosSel().forEach((b) => (b.style.lineHeight = v)); break;
+      case 'campo': inserirCampo(v); break;
+      case 'preencher': { const s = getSelection(); const t = s.rangeCount && !s.isCollapsed ? s.toString() : 'texto a preencher'; document.execCommand('insertHTML', false, '<span class="preencher">[' + esc(t.replace(/^\[|\]$/g, '')) + ']</span>&nbsp;'); break; }
+      case 'extenso': { const s = prompt('Valor em reais (ex.: 1.234,56):'); if (s === null) return; const n = parseBR(s); if (!n) return; document.execCommand('insertText', false, Peticoes.moedaExtenso(n)); break; }
+      default: document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, null);
+    }
+    mudou();
+  }
+  const barra = raiz.querySelector('.barra');
+  barra.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  barra.addEventListener('click', (e) => {
+    const bt = e.target.closest('button[data-ed]'); if (!bt) return;
+    const cmd = bt.dataset.ed;
+    if (cmd === 'menu') { const m = bt.parentNode, ab = m.classList.contains('aberto'); barra.querySelectorAll('.menu.aberto').forEach((x) => x.classList.remove('aberto')); if (!ab) m.classList.add('aberto'); return; }
+    barra.querySelectorAll('.menu.aberto').forEach((x) => x.classList.remove('aberto'));
+    if (cmd === 'ampliar') { const c = raiz.classList.toggle('ed-cheio'); bt.innerHTML = c ? '✕ Fechar tela cheia' : '⤢ Ampliar'; document.body.style.overflow = c ? 'hidden' : ''; corpo.focus(); return; }
+    if (cmd === 'marcas') { raiz.classList.toggle('sem-marcas'); bt.classList.toggle('on', raiz.classList.contains('sem-marcas')); return; }
+    exec(cmd, bt.dataset.v);
+  });
+  barra.addEventListener('change', (e) => {
+    const s = e.target.closest('select[data-ed]'); if (!s) return;
+    if (s.dataset.ed === 'zoom') { raiz.querySelector('.folha').style.zoom = s.value; return; }
+    if (s.value) exec(s.dataset.ed, s.value);
+    if (s.dataset.ed === 'estilo') s.value = '';
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) barra.querySelectorAll('.menu.aberto').forEach((x) => x.classList.remove('aberto')); });
+  raiz.addEventListener('keydown', (e) => { if (e.key === 'Escape' && raiz.classList.contains('ed-cheio')) { raiz.classList.remove('ed-cheio'); document.body.style.overflow = ''; const a = barra.querySelector('[data-ed=ampliar]'); if (a) a.innerHTML = '⤢ Ampliar'; } });
+  corpo.addEventListener('input', mudou);
+  corpo.addEventListener('paste', (e) => {
+    const h = e.clipboardData && e.clipboardData.getData('text/html');
+    if (h) { e.preventDefault(); document.execCommand('insertHTML', false, limparColado(h)); mudou(); }
+  });
+  corpo.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertHTML', false, '&emsp;'); } });
+  // clicar num trecho amarelo seleciona o conteúdo, para digitar por cima
+  corpo.addEventListener('click', (e) => { const m = e.target.closest('.preencher, span.falta'); if (m) { const r = document.createRange(); r.selectNodeContents(m); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } });
+  return {limpar: limparMarcadores};
+}
+// HTML do editor -> modelo: campos viram {{chave}}, trechos amarelos viram [[texto]]
+function paraModelo(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll('[data-campo]').forEach((x) => { const k = x.dataset.campo; if (x.nodeName === 'DIV') { const p = document.createElement('p'); p.textContent = '{{' + k + '}}'; x.replaceWith(p); } else x.replaceWith(document.createTextNode('{{' + k + '}}')); });
+  c.querySelectorAll('.preencher').forEach((x) => x.replaceWith(document.createTextNode('[[' + x.textContent.replace(/^\s*\[|\]\s*$/g, '') + ']]')));
+  return c.innerHTML;
+}
+function modeloParaEditor(html) {
+  return String(html || '').replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k) => Peticoes.CAMPO[k] ? '<span class="chip" contenteditable="false" data-campo="' + k + '">' + esc(Peticoes.CAMPO[k].r) + '</span>' : m)
+    .replace(/\[\[([^\]]*)\]\]/g, (m, t) => '<span class="preencher">[' + t + ']</span>');
+}
+function atualizarCampos(corpo, vals, so) {
+  corpo.querySelectorAll('[data-campo]').forEach((el) => {
+    const k = el.dataset.campo, c = Peticoes.CAMPO[k]; if (!c || (so && !so.includes(k)) || !el.isConnected) return;
+    const v = vals[k], ok = v && !v.falta;
+    if (c.bloco) {
+      let alvo = el;
+      if (el.nodeName !== 'DIV') { const p = el.closest('p'); alvo = p && p.textContent.trim() === el.textContent.trim() ? p : el; const d = document.createElement('div'); d.dataset.campo = k; alvo.replaceWith(d); alvo = d; }
+      alvo.classList.toggle('falta', !ok); alvo.innerHTML = ok ? v.v : '<p class="c">[' + esc(c.r) + ']</p>';
+    } else { el.classList.toggle('falta', !ok); el.innerHTML = ok ? v.v : '[' + esc(c.r) + ']'; }
+    if (!el.getAttribute('class')) el.removeAttribute('class');
+  });
+}
+async function prepararImpressao(html) {
+  const tb = await timbre(), m = Peticoes.medidasTimbre(tb.w, tb.h), rod = linhasDe(textoRod());
+  const topo = tb.logoUrl ? 0.75 + m.logo.cy / 360000 + 0.6 : linhasDe(textoCab()).length ? 2.4 : 2;
+  $('#impPet').innerHTML = '<div class="ip-cab">' + cabHtml(tb) + '</div>' + (rod.length ? '<div class="ip-rod">' + rodHtml() + '</div>' : '') +
+    (tb.marcaUrl ? '<div class="ip-marca" style="width:' + cm(m.marca.cx) + '"><img src="' + tb.marcaUrl + '" alt=""></div>' : '') +
+    '<table class="ip-t"><thead><tr><td><div style="height:' + topo.toFixed(2) + 'cm"></div></td></tr></thead><tfoot><tr><td><div style="height:' + (1.2 + rod.length * 0.5).toFixed(2) + 'cm"></div></td></tr></tfoot>' +
+    '<tbody><tr><td><div class="ip-corpo">' + html + '</div></td></tr></tbody></table>';
+  document.body.classList.add('imp-pet');
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('imp-pet'));
+async function gerarWord(htmlCorpo, titulo) {
+  const tb = await timbre(), div = document.createElement('div'); div.innerHTML = htmlCorpo;
+  return Peticoes.gerarDocx(div, {logo: tb.logoUrl ? dataUrlBytes(tb.logoUrl) : null, logoW: tb.w, logoH: tb.h, marca: tb.marcaUrl ? dataUrlBytes(tb.marcaUrl) : null, cabecalho: textoCab(), rodape: textoRod()}, {titulo});
+}
+
+// ---------- petições do processo ----------
+function passosPendentes(p) {
+  const f = [];
+  if (!advPadrao()) f.push('Cadastre o advogado (nome e OAB) em <button class="btn sm" data-irperfil="1">Meus dados</button> — vai na assinatura e no timbre.');
+  if (!db.perfil.cidade) f.push('Informe a cidade em <button class="btn sm" data-irperfil="1">Meus dados</button> — vai na data da petição.');
+  if (p && !p.juizo) f.push('Informe o Juízo na aba <button class="btn sm" data-sec="processo">Processo</button> — vira o endereçamento.');
+  if (p && !p.historico.length) f.push('Para valores e quadro do cálculo, salve um cálculo na aba <button class="btn sm" data-sec="calculo">Cálculo</button>.');
+  return f.length ? '<div class="passo"><span>💡</span><div><b>Para a petição sair completa:</b><ul style="margin:4px 0 0;padding-left:18px">' + f.map((x) => '<li style="margin:3px 0">' + x + '</li>').join('') + '</ul></div></div>' : '';
+}
+function telaPeticoes(p) {
+  if (!temPet()) { $('#painel').innerHTML = '<div class="aviso">O módulo de petições não carregou. Recarregue a página com Ctrl+F5.</div>'; return; }
+  if (petUi.modo === 'escolher') return escolherModelo(p);
+  if (petUi.modo === 'editar') { const pt = p.peticoes.find((x) => x.id === petUi.id); if (pt) return editarPeticao(p, pt); petUi = {modo: 'lista'}; }
+  const ps = [...p.peticoes].sort((a, b) => String(b.atualizada).localeCompare(String(a.atualizada)));
+  $('#painel').innerHTML = passosPendentes(p) +
+    '<div class="row" style="margin:0 0 14px"><button class="btn pri" id="bNovaPet">+ Nova petição</button><span class="hint" style="margin:0">Escolha um modelo: os dados do processo, do cálculo e de Meus dados entram sozinhos.</span></div>' +
+    (ps.length ? '<div class="card scroll"><table class="tbl"><thead><tr><th>Petição</th><th>Situação</th><th>Atualizada</th><th></th></tr></thead><tbody>' + ps.map((x) =>
+      '<tr><td><b>' + esc(x.titulo) + '</b><div class="hint" style="margin:0">' + esc((modeloPor(x.modeloId) || {}).titulo || 'Modelo removido') + '</div></td>' +
+      '<td>' + (x.status === 'protocolada' ? '<span class="tag">Protocolada' + (x.protocoladaEm ? ' em ' + dBR(x.protocoladaEm) : '') + '</span>' : '<span class="tag warn">Rascunho</span>') + '</td>' +
+      '<td>' + dBR(String(x.atualizada).slice(0, 10)) + '</td><td class="num"><button class="btn sm pri" data-petabrir="' + esc(x.id) + '">Abrir</button> <button class="btn sm" data-petdup="' + esc(x.id) + '">Duplicar</button> <button class="btn sm del" data-petdel="' + esc(x.id) + '">Excluir</button></td></tr>').join('') + '</tbody></table></div>'
+      : '<p class="vazio">Nenhuma petição neste processo ainda.</p>');
+  $('#bNovaPet').onclick = () => { petUi = {modo: 'escolher'}; render(); };
+  const pn = $('#painel');
+  pn.onclick = (e) => {
+    const a = e.target.closest('[data-petabrir]'); if (a) { petUi = {modo: 'editar', id: a.dataset.petabrir}; render(); window.scrollTo(0, 0); return; }
+    const d = e.target.closest('[data-petdup]'); if (d) { const o = p.peticoes.find((x) => x.id === d.dataset.petdup); if (o) { p.peticoes.push(Object.assign(JSON.parse(JSON.stringify(o)), {id: uid(), titulo: o.titulo + ' (cópia)', status: 'rascunho', protocoladaEm: '', criada: hoje(), atualizada: new Date().toISOString()})); salvar(); render(); } return; }
+    const x = e.target.closest('[data-petdel]'); if (x && confirm('Excluir esta petição? Não há como desfazer (a não ser por um backup).')) { p.peticoes = p.peticoes.filter((y) => y.id !== x.dataset.petdel); salvar(); render(); }
+  };
+}
+function cartoesModelos(lista, sugestao, botoes) {
+  const cats = [...new Set(lista.map((m) => m.categoria || 'Outros'))];
+  const sug = sugestao && lista.find((m) => m.id === sugestao);
+  return (sug ? '<div class="cat">Sugerido pela intimação</div><div class="mods">' + cartaoModelo(sug, botoes, true) + '</div>' : '') +
+    cats.map((c) => '<div class="cat">' + esc(c) + '</div><div class="mods">' + lista.filter((m) => (m.categoria || 'Outros') === c).map((m) => cartaoModelo(m, botoes)).join('') + '</div>').join('');
+}
+function cartaoModelo(m, botoes, sug) {
+  return '<div class="mod' + (sug ? ' sug' : '') + '"><h4>' + esc(m.titulo) + '</h4><span>' + (m.padrao ? '<span class="tag">Modelo da ferramenta</span>' : '<span class="tag warn">Meu modelo</span>') + '</span><p>' + esc(m.descricao || '') + '</p><div class="row">' + botoes(m) + '</div></div>';
+}
+function escolherModelo(p) {
+  const q = petUi.busca || '';
+  const lista = todosModelos().filter((m) => !q || (m.titulo + ' ' + (m.descricao || '') + ' ' + (m.categoria || '')).toLowerCase().includes(q.toLowerCase()));
+  $('#painel').innerHTML = '<div class="row" style="margin:0 0 6px"><button class="btn sm" id="bVoltaPet">← Petições</button><h3 style="margin:0 8px;font-size:18px">Escolha o modelo</h3>' +
+    '<input type="search" id="buscaMod" value="' + esc(q) + '" placeholder="Buscar modelo (ex.: Renajud, alvará)" style="flex:1 1 240px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></div>' +
+    passosPendentes(p) +
+    (lista.length ? cartoesModelos(lista, q ? '' : petUi.sugestao, (m) => '<button class="btn sm pri" data-usarmod="' + esc(m.id) + '">Usar este modelo</button>') : '<p class="vazio">Nenhum modelo encontrado.</p>') +
+    '<p class="hint" style="margin-top:16px">Os modelos ficam em <b>Modelos de petição</b>, no topo: lá você cria, importa do Word e edita os seus.</p>';
+  $('#bVoltaPet').onclick = () => { petUi = {modo: 'lista'}; render(); };
+  const b = $('#buscaMod'); b.oninput = () => { petUi.busca = b.value; const pos = b.selectionStart; render(); const nb = $('#buscaMod'); nb.focus(); nb.setSelectionRange(pos, pos); };
+  $('#painel').onclick = (e) => {
+    const u = e.target.closest('[data-usarmod]'); if (!u) return;
+    const m = modeloPor(u.dataset.usarmod); if (!m) return;
+    const sig = Peticoes.signatarios(db.perfil).map((a) => a.id);
+    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig});
+    const pt = {id: uid(), modeloId: m.id, titulo: m.titulo, html: Peticoes.preencher(m.html, vals), criada: hoje(), atualizada: new Date().toISOString(), status: 'rascunho', protocoladaEm: '', signatarios: sig};
+    p.peticoes.push(pt); salvar(true); petUi = {modo: 'editar', id: pt.id}; render(); window.scrollTo(0, 0);
+  };
+}
+async function editarPeticao(p, pt) {
+  const advs = db.perfil.advogados.filter((a) => a.nome);
+  const h = p.historico[p.historico.length - 1];
+  $('#painel').innerHTML = '<div id="edRaiz">' +
+    '<div class="ed-top"><button class="btn sm" id="bVoltaPet">← Petições</button><input class="tit" id="petTit" aria-label="Título da petição" value="' + esc(pt.titulo) + '">' +
+    (pt.status === 'protocolada' ? '<span class="tag">Protocolada' + (pt.protocoladaEm ? ' em ' + dBR(pt.protocoladaEm) : '') + '</span>' : '<span class="tag warn">Rascunho</span>') +
+    '<span class="salvo" id="petSalvo">Salvo automaticamente</span></div>' +
+    '<div class="ed"><div>' + barraHtml() + '<div class="folha-wrap" id="petFolha"><p class="vazio">Carregando…</p></div></div>' +
+    '<div class="ed-lado">' +
+    '<div class="card"><h3>Baixar</h3><div style="display:flex;flex-direction:column;gap:8px"><button class="btn pri" id="bPetWord">Baixar Word (.docx)</button><button class="btn" id="bPetPdf">Baixar PDF (imprimir)</button></div>' +
+      '<p class="hint">No PDF, escolha "Salvar como PDF" no destino da impressão.</p>' +
+      '<button class="btn sm" id="bPetProt" style="margin-top:8px">' + (pt.status === 'protocolada' ? 'Voltar para rascunho' : 'Marcar como protocolada') + '</button></div>' +
+    '<div class="card"><h3>Pendências</h3><ul class="pend" id="petPend"></ul></div>' +
+    '<div class="card"><h3>Assinam</h3>' + (advs.length ? advs.map((a) => '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0"><input type="checkbox" data-sig="' + esc(a.id) + '"' + ((pt.signatarios || []).includes(a.id) ? ' checked' : '') + '> ' + esc(a.nome) + ' <span class="hint" style="margin:0">' + esc('OAB/' + a.uf + ' ' + a.oab) + '</span></label>').join('') : '<p class="hint">Nenhum advogado cadastrado. <button class="btn sm" data-irperfil="1">Meus dados</button></p>') + '</div>' +
+    '<div class="card"><h3>Campos automáticos</h3><p class="hint" style="margin-top:0">Em azul: dados do processo, de Meus dados e do último cálculo salvo' + (h ? ' (' + brl(h.total) + ', data-base ' + dBR(h.dataCalculo) + ')' : '') + '. Mudou algum dado?</p><button class="btn sm" id="bAtuCampos">Atualizar campos</button>' +
+      '<p class="hint">Atualizar refaz o texto azul com os dados atuais. O que você digitou fora dos campos fica como está.</p></div>' +
+    '<div class="card"><h3>Mais</h3><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><button class="btn sm" id="bPetModelo">Salvar como meu modelo</button><button class="btn sm del" id="bPetDel">Excluir petição</button></div></div>' +
+    '</div></div></div>';
+  $('#bVoltaPet').onclick = () => { document.body.style.overflow = ''; petUi = {modo: 'lista'}; render(); };
+  const tb = await timbre();
+  if (!$('#petFolha') || petUi.id !== pt.id) return; // usuário saiu enquanto carregava
+  $('#petFolha').innerHTML = folhaHtml(tb, 'petCorpo', true);
+  const corpo = $('#petCorpo'); corpo.innerHTML = pt.html;
+  let tGrav = null;
+  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios});
+  const pend = () => {
+    const faltas = [...corpo.querySelectorAll('.falta[data-campo]')], amarelos = [...corpo.querySelectorAll('.preencher')];
+    const porCampo = new Map(); faltas.forEach((f) => porCampo.set(f.dataset.campo, f));
+    $('#petPend').innerHTML = !porCampo.size && !amarelos.length ? '<li class="ok-msg">Nada pendente. ✓</li>' :
+      [...porCampo.entries()].map(([k], i) => '<li><button data-irpend="f' + i + '">' + esc(Peticoes.CAMPO[k].r) + '</button><span class="onde">Falta preencher em: ' + esc(Peticoes.CAMPO[k].onde || '—') + '</span></li>').join('') +
+      amarelos.map((a, i) => '<li><button data-irpend="a' + i + '">' + esc(a.textContent.slice(0, 70)) + '</button><span class="onde">Trecho a completar no texto</span></li>').join('');
+    $('#petPend').onclick = (e) => { const b = e.target.closest('[data-irpend]'); if (!b) return; const id = b.dataset.irpend, el = id[0] === 'f' ? [...porCampo.values()][Number(id.slice(1))] : amarelos[Number(id.slice(1))]; if (el) { el.scrollIntoView({block: 'center', behavior: 'smooth'}); const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } };
+    return porCampo.size + amarelos.length;
+  };
+  const gravarPet = () => { pt.html = corpo.innerHTML; pt.atualizada = new Date().toISOString(); salvar(true); const d = new Date(); $('#petSalvo').textContent = 'Salvo às ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const ed = montarEditor($('#edRaiz'), corpo, {modo: 'pet', valores: vals, aoMudar: () => { clearTimeout(tGrav); tGrav = setTimeout(() => { gravarPet(); pend(); }, 500); }});
+  ed.limpar(); pend();
+  $('#petTit').oninput = () => { pt.titulo = $('#petTit').value; salvar(); };
+  $('#bAtuCampos').onclick = () => { atualizarCampos(corpo, vals()); gravarPet(); pend(); };
+  document.querySelectorAll('#edRaiz [data-sig]').forEach((c) => c.onchange = () => {
+    pt.signatarios = [...document.querySelectorAll('#edRaiz [data-sig]:checked')].map((x) => x.dataset.sig);
+    atualizarCampos(corpo, vals(), ['assinatura', 'por_procurador']); gravarPet(); pend();
+  });
+  const confirmar = () => { const n = pend(); return !n || confirm('Há ' + n + ' pendência(s) em amarelo na petição. Baixar assim mesmo?'); };
+  $('#bPetWord').onclick = async () => {
+    if (!confirmar()) return;
+    gravarPet();
+    try { const bytes = await gerarWord(corpo.innerHTML, pt.titulo); baixar(new Blob([bytes], {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}), nomeArq(pt.titulo + (p.numero ? ' - ' + p.numero : '')) + '.docx'); }
+    catch (e) { alert('Não foi possível gerar o Word: ' + e.message); }
+  };
+  $('#bPetPdf').onclick = async () => { if (!confirmar()) return; gravarPet(); await prepararImpressao(corpo.innerHTML); window.print(); };
+  $('#bPetProt').onclick = () => {
+    if (pt.status === 'protocolada') { pt.status = 'rascunho'; pt.protocoladaEm = ''; }
+    else { const d = prompt('Data do protocolo (dd/mm/aaaa):', dBR(hoje())); if (d === null) return; const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d.trim()); pt.status = 'protocolada'; pt.protocoladaEm = m ? m[3] + '-' + m[2] + '-' + m[1] : hoje(); }
+    gravarPet(); render();
+  };
+  $('#bPetModelo').onclick = () => {
+    const t = prompt('Nome do novo modelo:', pt.titulo); if (!t) return;
+    db.modelos.push({id: 'usr-' + uid(), padrao: false, categoria: 'Meus modelos', titulo: t.trim(), descricao: 'Criado a partir de uma petição em ' + dBR(hoje()) + '.', html: paraModelo(corpo)});
+    salvar(true);
+    alert('Modelo salvo em "Modelos de petição". Os campos em azul viraram campos automáticos; confira no modelo se ficou algum dado específico deste processo digitado à mão (valores, datas, nomes).');
+  };
+  $('#bPetDel').onclick = () => { if (!confirm('Excluir esta petição? Não há como desfazer (a não ser por um backup).')) return; p.peticoes = p.peticoes.filter((x) => x.id !== pt.id); petUi = {modo: 'lista'}; salvar(); render(); };
+}
+
+// ---------- modelos (tela própria) ----------
+function telaModelos() {
+  if (!temPet()) { $('#main').innerHTML = '<div class="aviso">O módulo de petições não carregou. Recarregue a página com Ctrl+F5.</div>'; return; }
+  if (modUi.modo === 'editar') return editarModelo();
+  const q = modUi.busca || '';
+  const lista = todosModelos().filter((m) => !q || (m.titulo + ' ' + (m.descricao || '') + ' ' + (m.categoria || '')).toLowerCase().includes(q.toLowerCase()));
+  $('#main').innerHTML = '<div class="titulo"><h2>Modelos de petição</h2></div>' +
+    '<div class="passo"><span>📚</span><div>Este é o seu banco de modelos. Os <b>modelos da ferramenta</b> são genéricos; os <b>seus modelos</b> ficam só neste navegador (e no backup). ' +
+    'Nos modelos, <span style="background:#e7f1ff;border:1px solid #a9c8f5;border-radius:4px;padding:0 4px">campos azuis</span> são preenchidos sozinhos e <span style="background:#fff3b0;padding:0 3px">[trechos amarelos]</span> são completados a cada petição.</div></div>' +
+    '<div class="row" style="margin:0 0 6px"><button class="btn pri" id="bNovoMod">+ Novo modelo</button><label class="btn" for="fDocxMod" style="display:inline-flex;align-items:center">Importar do Word (.docx)</label><input type="file" id="fDocxMod" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>' +
+    '<input type="search" id="buscaMod" value="' + esc(q) + '" placeholder="Buscar modelo" style="flex:1 1 220px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></div><p class="hint" id="modMsg"></p>' +
+    cartoesModelos(lista, '', (m) => m.padrao
+      ? '<button class="btn sm" data-modver="' + esc(m.id) + '">Ver</button><button class="btn sm" data-moddup="' + esc(m.id) + '">Personalizar (copiar)</button>'
+      : '<button class="btn sm pri" data-modver="' + esc(m.id) + '">Editar</button><button class="btn sm" data-moddup="' + esc(m.id) + '">Duplicar</button><button class="btn sm del" data-moddel="' + esc(m.id) + '">Excluir</button>');
+  $('#bNovoMod').onclick = () => { modUi = {modo: 'editar', rascunho: {titulo: 'Novo modelo', categoria: 'Meus modelos', descricao: '', html: Modelos.MODELOS.find((m) => m.id === 'pad-peticao-simples').html}}; render(); };
+  const b = $('#buscaMod'); b.oninput = () => { modUi.busca = b.value; const pos = b.selectionStart; render(); const nb = $('#buscaMod'); nb.focus(); nb.setSelectionRange(pos, pos); };
+  $('#fDocxMod').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    $('#modMsg').textContent = 'Lendo ' + f.name + '…';
+    try {
+      const r = await Peticoes.lerDocx(new Uint8Array(await f.arrayBuffer()));
+      const html = Peticoes.modeloDeParagrafos(r.paragrafos, {advogados: db.perfil.advogados, clientes: db.perfil.clientes});
+      if (!db.perfil.timbre.logo && r.imagens.length && confirm('Este documento tem timbre (imagem no cabeçalho). Usar como seu papel timbrado em Meus dados?')) await usarTimbreDocx(r);
+      modUi = {modo: 'editar', importado: f.name, rascunho: {titulo: f.name.replace(/\.docx$/i, ''), categoria: 'Meus modelos', descricao: 'Importado de ' + f.name + ' em ' + dBR(hoje()) + '.', html}};
+      render();
+    } catch (err) { $('#modMsg').innerHTML = '<span class="pz venc">' + esc(err.message || 'Não foi possível ler o arquivo.') + '</span>'; }
+  };
+  $('#main').onclick = (e) => {
+    const v = e.target.closest('[data-modver]'); if (v) { modUi = {modo: 'editar', id: v.dataset.modver}; render(); window.scrollTo(0, 0); return; }
+    const d = e.target.closest('[data-moddup]'); if (d) { const m = modeloPor(d.dataset.moddup); if (m) { db.modelos.push({id: 'usr-' + uid(), padrao: false, categoria: m.padrao ? 'Meus modelos' : m.categoria, titulo: m.titulo + (m.padrao ? '' : ' (cópia)'), descricao: m.descricao, html: m.html, base: m.id}); salvar(); render(); $('#modMsg').innerHTML = '<span class="pz ok">Cópia criada em "Meus modelos". Clique em Editar para ajustar.</span>'; } return; }
+    const x = e.target.closest('[data-moddel]'); if (x && confirm('Excluir este modelo? As petições já feitas com ele não são afetadas.')) { db.modelos = db.modelos.filter((m) => m.id !== x.dataset.moddel); salvar(); render(); }
+  };
+}
+async function editarModelo() {
+  const exist = modUi.id ? modeloPor(modUi.id) : null;
+  const m = exist || modUi.rascunho; if (!m) { modUi = {modo: 'lista'}; return render(); }
+  const so = !!(exist && exist.padrao);
+  const cats = [...new Set(['Meus modelos', ...todosModelos().map((x) => x.categoria).filter(Boolean)])];
+  $('#main').innerHTML = '<div id="edRaiz"><div class="ed-top"><button class="btn sm" id="bVoltaMod">← Modelos</button><h2 style="margin:0;font-size:20px">' + (so ? 'Modelo da ferramenta' : exist ? 'Editar modelo' : 'Novo modelo') + '</h2></div>' +
+    (modUi.importado ? '<div class="passo"><span>🔎</span><div><b>Confira a importação de "' + esc(modUi.importado) + '".</b> Endereçamento, número dos autos, data e assinatura viraram campos automáticos (azuis); números de processo e imagens viraram trechos a preencher (amarelos). ' +
+      'Troque nomes, valores e datas específicos do caso por campos (botão <b>{ } Campo</b>) ou por trechos a preencher (selecione e clique em <b>[ ] A preencher</b>). O timbre vem de Meus dados.</div></div>' : '') +
+    (so ? '<div class="passo"><span>ℹ️</span><div>Modelos da ferramenta não são alterados. Para ajustar, use <b>Salvar como meu modelo</b>: a cópia fica em "Meus modelos".</div></div>' : '') +
+    '<div class="card"><div class="grid">' + campo('Nome do modelo', '<input id="modTit" value="' + esc(m.titulo) + '">') +
+    campo('Categoria', '<input id="modCat" list="listaCats" value="' + esc(m.padrao ? 'Meus modelos' : m.categoria || 'Meus modelos') + '"><datalist id="listaCats">' + cats.map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist>') + '</div>' +
+    '<div style="margin-top:12px">' + campo('Descrição (quando usar)', '<input id="modDesc" value="' + esc(m.descricao || '') + '">') + '</div>' +
+    '<div class="row"><button class="btn pri" id="bSalvaMod">' + (so ? 'Salvar como meu modelo' : 'Salvar modelo') + '</button><button class="btn" id="bCancMod">Cancelar</button><span class="hint" id="modMsg" style="margin:0"></span></div></div>' +
+    '<div class="ed"><div>' + barraHtml() + '<div class="folha-wrap" id="modFolha"><p class="vazio">Carregando…</p></div></div>' +
+    '<div class="ed-lado"><div class="card"><h3>Como montar o modelo</h3><ul style="padding-left:18px;margin:0;font-size:14px;display:flex;flex-direction:column;gap:6px">' +
+      '<li><b>{ } Campo</b> insere um dado automático (partes, juízo, valor do cálculo, assinatura…). Campos como o quadro do cálculo e a assinatura ficam sozinhos num parágrafo.</li>' +
+      '<li><b>[ ] A preencher</b> marca em amarelo o que muda a cada caso (número do evento, data do trânsito…). A petição avisa o que falta.</li>' +
+      '<li><b>Estilo do parágrafo</b> aplica os padrões da peça: recuo de 1,25 cm, qualificação com 4 cm, citação.</li>' +
+      '<li>Pode colar texto do Word: a formatação básica é mantida.</li></ul></div></div></div></div>';
+  const voltar = () => { document.body.style.overflow = ''; modUi = {modo: 'lista'}; render(); };
+  $('#bVoltaMod').onclick = voltar; $('#bCancMod').onclick = voltar;
+  const tb = await timbre();
+  if (!$('#modFolha')) return;
+  $('#modFolha').innerHTML = folhaHtml(tb, 'modCorpo', true);
+  const corpo = $('#modCorpo'); corpo.innerHTML = modeloParaEditor(m.html);
+  montarEditor($('#edRaiz'), corpo, {modo: 'modelo', valores: () => ({}), aoMudar: () => {}});
+  $('#bSalvaMod').onclick = () => {
+    const dados = {titulo: $('#modTit').value.trim() || 'Modelo sem nome', categoria: $('#modCat').value.trim() || 'Meus modelos', descricao: $('#modDesc').value.trim(), html: paraModelo(corpo)};
+    if (exist && !exist.padrao) Object.assign(exist, dados);
+    else db.modelos.push(Object.assign({id: 'usr-' + uid(), padrao: false, base: exist ? exist.id : ''}, dados));
+    salvar(true); voltar();
+  };
+}
+
+// ---------- meus dados ----------
+async function usarTimbreDocx(r) {
+  const img = r.imagens.filter((i) => i.cabecalho).sort((a, b) => b.bytes.length - a.bytes.length)[0] || r.imagens[0];
+  const pf = db.perfil;
+  if (img) {
+    const tipo = /\.png$/i.test(img.nome) ? 'image/png' : /\.gif$/i.test(img.nome) ? 'image/gif' : 'image/jpeg';
+    const url = URL.createObjectURL(new Blob([img.bytes], {type: tipo}));
+    try { pf.timbre.logo = await paraPng(url); } finally { URL.revokeObjectURL(url); }
+  }
+  // cabeçalho: "Nome / OAB/UF 00.000" vira advogado; rodapé: e-mail e telefone
+  const cab = r.cabecalho.join('\n'), rod = r.rodape.join(' ');
+  const oab = /OAB\s*\/?\s*([A-Z]{2})\s*(?:n[º°o.]*\s*)?([\d.]+)/i.exec(cab);
+  if (oab && !pf.advogados.some((a) => a.oab)) {
+    const i = r.cabecalho.findIndex((l) => /OAB/i.test(l)), nome = i > 0 ? r.cabecalho[i - 1] : '';
+    if (nome) pf.advogados.push({id: uid(), nome, oab: oab[2], uf: oab[1].toUpperCase(), tratamento: '', padrao: !pf.advogados.length});
+    else pf.timbre.cabecalho = r.cabecalho.join('\n');
+  } else if (!oab && r.cabecalho.length) pf.timbre.cabecalho = r.cabecalho.join('\n');
+  const em = /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(rod); if (em && !pf.email) pf.email = em[0];
+  const tel = /\(?\d{2}\)?\s*\d?\s*\d{4,5}[\s-]?\d{4}/.exec(rod); if (tel && !pf.telefone) pf.telefone = tel[0].trim();
+  if (!em && !tel && r.rodape.length && !pf.timbre.rodape) pf.timbre.rodape = r.rodape.join('\n');
+  salvar(true);
+}
+function telaPerfil() {
+  const pf = db.perfil, t = pf.timbre;
+  const sel = (v, op) => op.map(([k, n]) => '<option value="' + k + '"' + (v === k ? ' selected' : '') + '>' + n + '</option>').join('');
+  $('#main').innerHTML = '<div class="titulo"><h2>Meus dados</h2></div>' +
+    '<div class="passo"><span>🔒</span><div>Estes dados ficam <b>só neste navegador</b> (e no backup) e entram automaticamente nas petições: assinatura, timbre, data e qualificação do cliente.</div></div>' +
+    '<div class="card"><h3>Advogados</h3><div class="scroll"><table class="tbl"><thead><tr><th>Nome</th><th>OAB nº</th><th>UF</th><th>No texto</th><th>Padrão</th><th></th></tr></thead><tbody>' +
+    (pf.advogados.length ? pf.advogados.map((a, i) => '<tr><td><input data-adv="' + i + '" data-ak="nome" value="' + esc(a.nome) + '" placeholder="Nome completo"></td><td><input data-adv="' + i + '" data-ak="oab" value="' + esc(a.oab) + '" placeholder="00.000" style="max-width:110px"></td>' +
+      '<td><select data-adv="' + i + '" data-ak="uf">' + UFS.map((u) => '<option' + (u === (a.uf || 'SC') ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></td>' +
+      '<td><select data-adv="' + i + '" data-ak="tratamento">' + sel(a.tratamento || '', [['', 'seu(sua) advogado(a)'], ['advogada', 'sua advogada'], ['advogado', 'seu advogado']]) + '</select></td>' +
+      '<td><input type="radio" name="advPad" data-advpad="' + i + '"' + (a.padrao ? ' checked' : '') + ' aria-label="Advogado padrão"></td><td class="num"><button class="btn sm del" data-advdel="' + i + '">Remover</button></td></tr>').join('')
+      : '<tr><td colspan="6" class="vazio">Nenhum advogado cadastrado.</td></tr>') +
+    '</tbody></table></div><div class="row"><button class="btn sm" id="bAddAdv">+ Advogado(a)</button></div><p class="hint">"No texto" ajusta a frase "por meio de sua advogada que esta subscreve". O padrão assina as petições novas; na petição dá para marcar mais de um.</p></div>' +
+    '<div class="card"><h3>Contato e local</h3><div class="grid">' +
+    campo('Cidade (para a data)', '<input data-pf="cidade" value="' + esc(pf.cidade) + '" placeholder="Ex.: Florianópolis">', 'Sai como "Cidade, 6 de dezembro de 2026."') +
+    campo('E-mail', '<input data-pf="email" value="' + esc(pf.email) + '">') + campo('Telefone', '<input data-pf="telefone" value="' + esc(pf.telefone) + '">') + '</div></div>' +
+    '<div class="card"><h3>Clientes</h3><p class="hint" style="margin:-6px 0 10px">Quem você representa no polo ativo. O processo cujo polo ativo tem este nome usa a qualificação e os dados bancários daqui.</p>' +
+    (pf.clientes.length ? pf.clientes.map((c, i) => '<div class="card" style="background:var(--bg)"><div class="grid">' + campo('Nome (como no polo ativo)', '<input data-cli="' + i + '" data-ck="nome" value="' + esc(c.nome) + '">') + '</div><div class="grid" style="margin-top:10px">' +
+      campo('Qualificação completa', '<textarea data-cli="' + i + '" data-ck="qualificacao" placeholder="pessoa jurídica de direito privado, inscrita no CNPJ sob o nº …, com sede na …, neste ato representada por …">' + esc(c.qualificacao) + '</textarea>', 'Vai depois do nome: "NOME, [qualificação], vem…"') +
+      campo('Dados bancários (um item por linha)', '<textarea data-cli="' + i + '" data-ck="banco" placeholder="NOME DO TITULAR&#10;CNPJ: …&#10;Banco: …&#10;Agência: …&#10;Conta: …&#10;Chave PIX: …">' + esc(c.banco) + '</textarea>', 'Para pedidos de alvará.') + '</div>' +
+      '<div class="row"><button class="btn sm del" data-clidel="' + i + '">Remover cliente</button></div></div>').join('') : '') +
+    '<div class="row"><button class="btn sm" id="bAddCli">+ Cliente</button></div></div>' +
+    '<div class="card"><h3>Papel timbrado</h3><div class="logo-prev">' + (t.logo ? '<img src="' + t.logo + '" alt="Logo do timbre">' : '<span class="vazio">Sem logo.</span>') +
+      '<div class="row" style="margin:0"><label class="btn sm" for="fLogo" style="display:inline-flex;align-items:center">Escolher imagem…</label><input type="file" id="fLogo" accept="image/*" hidden>' +
+      '<label class="btn sm" for="fTimbreDocx" style="display:inline-flex;align-items:center">Importar de um Word (.docx)…</label><input type="file" id="fTimbreDocx" accept=".docx" hidden>' +
+      (t.logo ? '<button class="btn sm del" id="bSemLogo">Remover logo</button>' : '') + '</div></div>' +
+    '<p class="hint">Importar de um Word pega o logo do cabeçalho e, se estiverem lá, nome, OAB, e-mail e telefone.</p>' +
+    '<div class="grid" style="margin-top:10px"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tbMarca"' + (t.marca ? ' checked' : '') + '> Usar o logo como marca d\'água</label>' +
+    campo('Intensidade da marca d\'água', '<input type="range" id="tbInt" min="8" max="45" value="' + esc(t.intensidade) + '">', 'Mais à esquerda = mais clara.') + '</div>' +
+    '<div class="grid" style="margin-top:10px">' + campo('Texto do cabeçalho (opcional)', '<textarea data-tb="cabecalho" placeholder="' + esc(advPadrao() ? advPadrao().nome + '\nOAB/' + advPadrao().uf + ' ' + advPadrao().oab : 'Nome\nOAB/UF 00.000') + '">' + esc(t.cabecalho) + '</textarea>', 'Vazio = nome e OAB do advogado padrão. A primeira linha sai em negrito.') +
+    campo('Texto do rodapé (opcional)', '<textarea data-tb="rodape" placeholder="' + esc(textoRod() || 'E-mail: …\nContato: …') + '">' + esc(t.rodape) + '</textarea>', 'Vazio = e-mail e telefone acima.') + '</div>' +
+    '<h3 style="margin-top:16px">Prévia</h3><div style="height:440px;overflow:hidden;border-radius:12px"><div class="folha-wrap" id="tbPrev" style="height:100%"></div></div></div>';
+  const prev = async () => {
+    const tb = await timbre(); const el = $('#tbPrev'); if (!el) return;
+    el.innerHTML = '<div style="zoom:.5">' + folhaHtml(tb, 'tbCorpo', false) + '</div>';
+    $('#tbCorpo').innerHTML = '<p class="c"><b>AO JUÍZO DE DIREITO DA VARA CÍVEL DA COMARCA DE CIDADE/UF</b></p><p><br></p><p class="s"><b>Autos n. 0000000-00.0000.0.00.0000</b></p><p><br></p><p class="q"><b>PARTE EXEQUENTE</b>, já qualificada nos autos em epígrafe, vem, respeitosamente, à presença de Vossa Excelência expor e requerer o que segue.</p><p>Texto da petição…</p>';
+  };
+  prev();
+  const reprev = () => { salvar(); prev(); };
+  document.querySelectorAll('#main [data-pf]').forEach((el) => el.oninput = () => { pf[el.dataset.pf] = el.value; reprev(); });
+  document.querySelectorAll('#main [data-adv]').forEach((el) => el.oninput = () => { pf.advogados[el.dataset.adv][el.dataset.ak] = el.value; reprev(); });
+  document.querySelectorAll('#main [data-advpad]').forEach((el) => el.onchange = () => { pf.advogados.forEach((a, i) => (a.padrao = i === Number(el.dataset.advpad))); reprev(); });
+  document.querySelectorAll('#main [data-advdel]').forEach((el) => el.onclick = () => { if (!confirm('Remover este advogado?')) return; pf.advogados.splice(Number(el.dataset.advdel), 1); if (pf.advogados.length && !pf.advogados.some((a) => a.padrao)) pf.advogados[0].padrao = true; salvar(); render(); });
+  $('#bAddAdv').onclick = () => { pf.advogados.push({id: uid(), nome: '', oab: '', uf: 'SC', tratamento: '', padrao: !pf.advogados.length}); salvar(); render(); };
+  document.querySelectorAll('#main [data-cli]').forEach((el) => el.oninput = () => { pf.clientes[el.dataset.cli][el.dataset.ck] = el.value; salvar(); });
+  document.querySelectorAll('#main [data-clidel]').forEach((el) => el.onclick = () => { if (!confirm('Remover este cliente?')) return; pf.clientes.splice(Number(el.dataset.clidel), 1); salvar(); render(); });
+  $('#bAddCli').onclick = () => { pf.clientes.push({id: uid(), nome: '', qualificacao: '', banco: ''}); salvar(); render(); };
+  document.querySelectorAll('#main [data-tb]').forEach((el) => el.oninput = () => { t[el.dataset.tb] = el.value; reprev(); });
+  $('#tbMarca').onchange = () => { t.marca = $('#tbMarca').checked; reprev(); };
+  $('#tbInt').onchange = () => { t.intensidade = Number($('#tbInt').value); reprev(); };
+  const sl = $('#bSemLogo'); if (sl) sl.onclick = () => { t.logo = ''; salvar(); render(); };
+  $('#fLogo').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const url = URL.createObjectURL(f);
+    try { t.logo = await paraPng(url); salvar(true); render(); } catch (err) { alert('Não foi possível abrir a imagem. Use PNG ou JPG.'); } finally { URL.revokeObjectURL(url); }
+  };
+  $('#fTimbreDocx').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const r = await Peticoes.lerDocx(new Uint8Array(await f.arrayBuffer())); if (!r.imagens.length && !r.cabecalho.length) throw new Error('O documento não tem imagem nem texto no cabeçalho.'); await usarTimbreDocx(r); render(); }
+    catch (err) { alert(err.message || 'Não foi possível ler o arquivo.'); }
+  };
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-irperfil]'); if (b) { tela = 'perfil'; atual = null; render(); window.scrollTo(0, 0); } });
+
 // ---------- backup ----------
 $('#bExport').onclick = () => {
   db.ultimoBackup = hoje(); salvar();
@@ -957,7 +1676,9 @@ $('#fImport').onchange = async (e) => {
     if (substituir || !db.processos.length) { db = d; garantirDjen(); }
     else {
       const ids = new Map(db.processos.map((p, i) => [p.id, i])); d.processos.forEach((p) => ids.has(p.id) ? (db.processos[ids.get(p.id)] = p) : db.processos.push(p));
-      db.processos.forEach((p) => { migrarPartes(p); migrarV2(p); });
+      db.processos.forEach((p) => { migrarPartes(p); migrarV2(p); migrarPet(p); });
+      if (Array.isArray(d.modelos)) { const ms = new Map(db.modelos.map((m) => [m.id, m])); d.modelos.forEach((m) => ms.set(m.id, m)); db.modelos = [...ms.values()]; }
+      if (d.perfil && !db.perfil.advogados.length && !db.perfil.timbre.logo) { db.perfil = d.perfil; garantirPet(); }
       if (d.djen && Array.isArray(d.djen.itens)) {
         const porId = new Map(db.djen.itens.map((x) => [x.id, x])); d.djen.itens.forEach((x) => { if (!porId.has(x.id)) porId.set(x.id, x); });
         db.djen.itens = [...porId.values()].sort((a, b) => b.data.localeCompare(a.data));
@@ -970,14 +1691,21 @@ $('#fImport').onchange = async (e) => {
 };
 
 // ---------- eventos gerais ----------
-$('#bNovo').onclick = criar;
+const pronto = carregar();
+$('#bNovo').onclick = () => pronto.then(criar);
 $('#busca').oninput = renderLista;
 $('#filtroFase').onchange = renderLista;
 $('#ordem').onchange = renderLista;
-$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; tela = null; const pp = proc(); aba = pp && novasDe(pp) ? 'intimacoes' : pp && pp.historico.length ? 'calculo' : 'processo'; render(); } };
+$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; tela = null; petUi = {modo: 'lista'}; const pp = proc(); aba = pp && novasDe(pp) ? 'intimacoes' : pp && pp.historico.length ? 'calculo' : 'processo'; render(); } };
 $('#bIntim').onclick = () => { tela = 'intimacoes'; atual = null; render(); window.scrollTo(0, 0); };
+$('#bPerfil').onclick = () => pronto.then(() => { tela = 'perfil'; atual = null; render(); window.scrollTo(0, 0); });
+$('#bModelos').onclick = () => pronto.then(() => { tela = 'modelos'; modUi = {modo: 'lista'}; atual = null; render(); window.scrollTo(0, 0); });
 $('#main').addEventListener('click', (e) => {
   const t = e.target.closest('[data-aba]'); if (t) { aba = t.dataset.aba; render(); return; }
+  const sc = e.target.closest('[data-sec]');
+  if (sc) { const s = sc.dataset.sec; aba = s === 'calculo' ? (proc() && !proc().parcelas.length ? 'criterio' : ultAbaCalc) : s; if (s === 'peticoes') petUi = {modo: 'lista'}; render(); return; }
+  const rp = e.target.closest('[data-responder]');
+  if (rp) { const it = db.djen.itens.find((x) => x.id === rp.dataset.responder), p = it && db.processos.find((x) => soDig(x.numero) === it.processo); if (p) { atual = p.id; tela = null; aba = 'peticoes'; petUi = {modo: 'escolher', sugestao: sugerirModelo(it.texto)}; render(); window.scrollTo(0, 0); } return; }
   const l = e.target.closest('[data-lida]');
   if (l) { const it = db.djen.itens.find((x) => x.id === l.dataset.lida); if (it) { it.lida = !it.lida; salvar(); render(); } return; }
   const ab = e.target.closest('[data-abrir]');
@@ -1005,11 +1733,11 @@ $('#main').addEventListener('click', (e) => {
   }
 });
 
-carregar();
-garantirDjen();
-render();
-checarBackup();
-carregarIndices().then(() => { if (aba === 'calculo' && proc()) render(); });
+pronto.then(() => {
+  render();
+  checarBackup();
+  carregarIndices().then(() => { if (aba === 'calculo' && proc()) render(); });
+});
 }
 </script>
 </body>

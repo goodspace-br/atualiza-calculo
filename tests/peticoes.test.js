@@ -1,0 +1,93 @@
+// Testes do módulo de petições (dados fictícios).
+const assert = require('assert');
+const zlib = require('zlib');
+const P = require('../peticoes.js');
+const M = require('../modelos.js');
+
+const testes = [];
+const t = (nome, fn) => testes.push([nome, fn]);
+
+t('valor por extenso', () => {
+  assert.strictEqual(P.extenso(517.67), 'quinhentos e dezessete reais e sessenta e sete centavos');
+  assert.strictEqual(P.extenso(1), 'um real');
+  assert.strictEqual(P.extenso(0.01), 'um centavo');
+  assert.strictEqual(P.extenso(1000), 'mil reais');
+  assert.strictEqual(P.extenso(2500), 'dois mil e quinhentos reais');
+  assert.strictEqual(P.extenso(6090), 'seis mil e noventa reais');
+  assert.strictEqual(P.extenso(1000000), 'um milhão de reais');
+  assert.strictEqual(P.extenso(0), 'zero real');
+  assert.strictEqual(P.moedaExtenso(1234.5), 'R$ 1.234,50 (mil duzentos e trinta e quatro reais e cinquenta centavos)');
+});
+
+t('data por extenso e máscara CNJ', () => {
+  assert.strictEqual(P.dataExtenso('2026-12-01'), '1º de dezembro de 2026');
+  assert.strictEqual(P.dataExtenso('2026-03-15'), '15 de março de 2026');
+  assert.strictEqual(P.mascaraCNJ('00000011120258240001'), '0000001-11.2025.8.24.0001');
+});
+
+const perfil = {cidade: 'Cidade Fictícia', advogados: [{id: 'a1', nome: 'Fulana de Tal', oab: '012345', uf: 'SC', tratamento: 'advogada', padrao: true}],
+  clientes: [{nome: 'Escola Exemplo Ltda', qualificacao: 'pessoa jurídica fictícia', banco: 'Banco 000\nAgência 0000'}]};
+const proc = {numero: '00000011120258240001', ativo: 'Escola Exemplo Ltda', passivo: 'Beltrano Fictício', origem: 'execucao', juizo: '1ª Vara Cível da Comarca Fictícia',
+  historico: [{dataCalculo: '2026-12-01', total: 517.67, totais: {principal: 500, juros: 17.67, despesas: 0}}]};
+
+t('valores automáticos', () => {
+  const v = P.valores({p: proc, perfil, hoje: '2026-12-06'});
+  assert.strictEqual(v.enderecamento.v, 'AO JUÍZO DE DIREITO DA 1ª VARA CÍVEL DA COMARCA FICTÍCIA');
+  assert.strictEqual(v.autos.v, 'Autos n. 0000001-11.2025.8.24.0001');
+  assert.strictEqual(v.acao.v, 'execução de título extrajudicial');
+  assert.ok(v.valor_total.v.includes('quinhentos e dezessete'));
+  assert.strictEqual(v.local_data.v, 'Cidade Fictícia, 6 de dezembro de 2026.');
+  assert.strictEqual(v.da_parte_executada.v, 'da parte executada');
+  assert.strictEqual(P.valores({p: Object.assign({}, proc, {tratamento: 'os'}), perfil}).da_parte_executada.v, 'dos executados');
+  assert.strictEqual(v.por_procurador.v, 'por meio de sua advogada que esta subscreve');
+  assert.ok(v.assinatura.v.includes('OAB/SC nº 012345'));
+  assert.strictEqual(v.qualificacao_exequente.v, 'pessoa jurídica fictícia');
+  assert.ok(v.dados_bancarios.v.includes('Agência 0000'));
+  const sem = P.valores({p: {}, perfil: {}, hoje: '2026-12-06'});
+  assert.ok(sem.enderecamento.falta && sem.valor_total.falta && sem.assinatura.falta);
+});
+
+t('preencher modelo', () => {
+  const v = P.valores({p: proc, perfil, hoje: '2026-12-06'});
+  const h = P.preencher('<p>{{enderecamento}}</p><p>Contra {{executado}} [[evento]] {{qualificacao_executado}}</p><p>{{assinatura}}</p><p>{{nao_existe}}</p>', v);
+  assert.ok(h.includes('<p><span data-campo="enderecamento">AO JUÍZO'));
+  assert.ok(h.includes('<span data-campo="executado">Beltrano Fictício</span>'));
+  assert.ok(h.includes('<span class="preencher">[evento]</span>'));
+  assert.ok(h.includes('<span class="falta" data-campo="qualificacao_executado">'));
+  assert.ok(h.includes('<div data-campo="assinatura"><p class="c">'));
+  assert.ok(h.includes('{{nao_existe}}'));
+});
+
+t('modelos padrão bem formados', () => {
+  assert.ok(M.MODELOS.length >= 10);
+  const ids = new Set();
+  for (const m of M.MODELOS) {
+    assert.ok(m.id.startsWith('pad-') && !ids.has(m.id), m.id); ids.add(m.id);
+    for (const [, k] of m.html.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)) assert.ok(P.CAMPO[k], m.id + ': campo desconhecido ' + k);
+    assert.ok(m.html.includes('{{assinatura}}'), m.id + ' sem assinatura');
+  }
+});
+
+t('zip e unzip (ida e volta, com deflate)', async () => {
+  const z = P.zip([{nome: 'a.txt', dados: 'olá, mundo'}, {nome: 'pasta/b.bin', dados: new Uint8Array([1, 2, 3])}]);
+  const m = await P.unzip(z);
+  assert.strictEqual(new TextDecoder().decode(m.get('a.txt')), 'olá, mundo');
+  assert.deepStrictEqual(Array.from(m.get('pasta/b.bin')), [1, 2, 3]);
+  assert.strictEqual(P.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
+  // entrada comprimida (método 8): muda o método no diretório central e usa inflar do Node
+  const dados = Buffer.from('texto texto texto texto'), comp = zlib.deflateRawSync(dados);
+  const z2 = P.zip([{nome: 'c.txt', dados: new Uint8Array(comp)}]), v = new DataView(z2.buffer);
+  const cen = z2.length - 22 - (46 + 5);
+  v.setUint16(cen + 10, 8, true);
+  const m2 = await P.unzip(z2, async (b) => new Uint8Array(zlib.inflateRawSync(b)));
+  assert.strictEqual(Buffer.from(m2.get('c.txt')).toString(), dados.toString());
+});
+
+(async () => {
+  let falhas = 0;
+  for (const [nome, fn] of testes) {
+    try { await fn(); console.log('ok', nome); } catch (e) { falhas++; console.log('FALHOU', nome, '\n ', e.message); }
+  }
+  if (falhas) { console.log(falhas + ' falha(s)'); process.exit(1); }
+  console.log('petições: todos os testes ok');
+})();

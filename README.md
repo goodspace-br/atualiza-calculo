@@ -7,7 +7,7 @@ Ferramenta para atualizar o valor de cobranças em processos judiciais. O cálcu
 ## Privacidade
 
 - Este repositório guarda **só o código e a tabela pública de índices**.
-- Os processos cadastrados ficam **no navegador de quem usa**, no próprio computador. Nada é enviado a servidor algum, e quem abre o link vê só o que ele mesmo cadastrou.
+- Os processos cadastrados, as petições, os modelos próprios e o papel timbrado ficam **no navegador de quem usa** (IndexedDB), no próprio computador. Nada é enviado a servidor algum, e quem abre o link vê só o que ele mesmo cadastrou.
 - Como os dados ficam no navegador, limpar os dados de navegação apaga os processos. Use **Exportar backup** com frequência e guarde o arquivo em local seguro. O arquivo de backup contém os dados dos processos: trate-o como documento sigiloso.
 - **Nunca grave dados de processos neste repositório.**
 
@@ -24,6 +24,14 @@ Ferramenta para atualizar o valor de cobranças em processos judiciais. O cálcu
 | Multa e honorários do art. 523, §1º | Percentual sobre o débito na data do cálculo (principal corrigido + juros + multa), contado uma vez; cada executado responde após o fim do próprio prazo; rubrica em discussão sai só como nota. |
 
 O critério de cada processo (índice, juros, multa) é informado caso a caso, com a fonte: cláusula do contrato ou evento da sentença.
+
+## Petições
+
+Dentro de cada processo, a aba **Petições** cria petições a partir de modelos. Os dados do processo, das partes, do último cálculo salvo e da advogada (botão **Meus dados**) entram sozinhos (em azul); o que falta completar aparece em amarelo. O texto é editável como num editor de texto, com o papel timbrado (logo, marca d'água, cabeçalho e rodapé). **Ampliar** abre a página em tela cheia.
+
+- Baixar em **Word (.docx)** ou **PDF** (pela impressão do navegador: "Salvar como PDF"). A petição fica salva para continuar depois.
+- **Modelos de petição**: modelos padrão (que podem ser personalizados), modelos próprios e **importação de um .docx** já existente (vira modelo com os campos automáticos reconhecidos). O papel timbrado também pode ser copiado de um .docx.
+- Os modelos importados e as petições ficam só no navegador. **Nunca grave modelos com dados reais neste repositório.**
 
 ## Índices
 
@@ -58,6 +66,8 @@ O DataJud recebe os dados em lotes e pode atrasar alguns dias. Use como alerta: 
 
 - `index.html`: interface.
 - `calc.js`: motor de cálculo, sem dependências.
+- `peticoes.js`: campos automáticos, valor/data por extenso, geração e leitura de .docx (sem bibliotecas).
+- `modelos.js`: modelos padrão de petição (sem dados reais).
 - `djen.js`: busca de intimações no DJEN.
 - `indices.json`: variações mensais dos índices (gerado pela rotina).
 - `scripts/atualiza_indices.py`: script da rotina.

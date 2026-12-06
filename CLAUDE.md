@@ -28,7 +28,7 @@ cálculo** que é juntada aos autos e acompanhar a carteira de processos (situa�
 
 ## 2. Princípios inegociáveis
 
-1. **Privacidade.** Dados de processos ficam **só no navegador** (localStorage). Nenhum servidor,
+1. **Privacidade.** Dados de processos ficam **só no navegador** (IndexedDB, §6). Nenhum servidor,
    nenhuma API própria, nada no repositório. Backups são arquivos JSON que o usuário guarda.
    Qualquer integração futura não pode expor números de processo em lugar público (ex.: GitHub Action
    com lista de processos = proibido).
@@ -51,10 +51,12 @@ Site estático, sem build e sem dependências de runtime.
 
 | Arquivo | Papel |
 |---|---|
-| `index.html` | Interface inteira (HTML + CSS + JS num arquivo só). ~630 linhas. |
+| `index.html` | Interface inteira (HTML + CSS + JS num arquivo só). ~1750 linhas. |
 | `calc.js` | Motor de cálculo e leitor de relatórios. UMD: `window.Calc` no navegador, `require` no Node. |
 | `djen.js` | Busca de intimações no DJEN (§11.1). UMD: `window.Djen` / `require`. Carregado com `?v=` como o `calc.js`. |
 | `prazos.js` | Contagem de prazos em dias úteis a partir da disponibilização no DJEN (§11.2). UMD: `window.Prazos`. |
+| `peticoes.js` | Petições (§14): campos automáticos, extenso, preenchimento de modelos, ZIP, HTML→DOCX, leitura de .docx. UMD: `window.Peticoes`. |
+| `modelos.js` | Modelos padrão de petição (§14.2). UMD: `window.Modelos`. |
 | `indices.json` | Valores mensais (%) de INPC, IPCA, IGP-M, Selic e Taxa Legal. **Gerado pela Action**, não editar à mão. |
 | `scripts/atualiza_indices.py` | Baixa as séries do BCB (SGS) e grava `indices.json`. |
 | `.github/workflows/indices.yml` | Roda o script todo dia 12:17 UTC (9h17 Brasília), à mão e em push do script. |
@@ -235,9 +237,14 @@ O usuário cola o texto copiado do PDF (frequentemente **escaneado + OCR**). Li�
 - Fixture real anonimizada: `tests/fixtures/relatorio-ocr.txt`. Qualquer novo formato que falhar:
   anonimizar e adicionar como teste antes de corrigir.
 
-## 6. Dados (localStorage)
+## 6. Dados (IndexedDB)
 
-Chave: `atualiza-calculo:v1` → `{processos:[...], ultimoBackup:'AAAA-MM-DD'|null, djen:{...}}`.
+Banco IndexedDB `atualiza-calculo`, store `dados`, chave `db` (desde 06/12/2026, por causa do tamanho das
+petições e imagens do timbre). Migração automática da chave antiga do localStorage `atualiza-calculo:v1`
+(apagada só depois de reler o que foi gravado); sem IndexedDB, cai no localStorage. A inicialização é
+assíncrona (`const pronto = carregar()`); `window.__ac = {dados(), substituir(d)}` existe para os testes.
+
+Conteúdo → `{processos:[...], ultimoBackup:'AAAA-MM-DD'|null, djen:{...}, perfil:{...}, modelos:[...]}` (perfil/modelos: §14).
 
 ```js
 djen = {oab, uf, ultimaBusca:'AAAA-MM-DD'|'', itens:[{id /*do DJEN*/, data, tribunal, tipo, documento,
@@ -275,7 +282,7 @@ processo = {
   criar `v2` com migração automática a partir de `v1`.
 - **Backup:** exportar baixa `backup-atualiza-calculo-AAAA-MM-DD.json`; importar substitui ou junta
   (por `id`). Faixa de aviso se nunca exportou ou há mais de 7 dias. `.gitignore` bloqueia `backup-*.json`.
-- Trocar o domínio do site = localStorage vazio no endereço novo (exportar/importar).
+- Trocar o domínio do site = armazenamento vazio no endereço novo (exportar/importar).
 
 ## 7. Interface (index.html)
 
@@ -352,7 +359,7 @@ Impressão (lições):
 ## 10. Testes e fluxo de trabalho
 
 ```bash
-npm test                 # calc, leitor, djen (Node) e datajud_test.py (Python); nenhum usa rede
+npm test                 # calc, leitor, djen, prazos, peticoes (Node) e datajud_test.py (Python); nenhum usa rede
 python tests/e2e.py      # requer: pip install playwright && python -m playwright install chromium
 python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file://: indices.json não carrega)
 ```
@@ -365,7 +372,11 @@ python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file:
 - `e2e.py`: fluxo completo com índices sintéticos (cadastro, prazo, importação com conferência,
   critério, cálculo, histórico, recarregar página, atualizar, reimpressão exata, PDF `memoria.pdf`);
   cenário da versão 2 (itens 1–8 de §4.7, aviso só na tela, PDF `memoria-v2.pdf`); migração de
-  processo antigo + reimpressão exata do histórico antigo. Playwright instalado nesta máquina em 06/12/2026.
+  processo antigo + reimpressão exata do histórico antigo; petições (perfil, logo, criar do modelo,
+  preencher marcador, extenso, recarregar, Word `peticao.docx` validado, PDF `peticao.pdf`, salvar como
+  modelo, importar .docx fictício); migração localStorage→IndexedDB; timbre copiado de .docx. Playwright instalado nesta máquina em 06/12/2026.
+- `peticoes.test.js`: extenso, data, máscara CNJ, valores automáticos, preencher, modelos padrão só
+  com campos conhecidos, ZIP/unzip (inclusive deflate).
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
 - Publicar = commit em `main` + push (Pages publica em ~1 min). Lembrar do `?v=` do `calc.js`.
 - Mensagens de commit em português, descrevendo o porquê.
@@ -482,12 +493,7 @@ Pendências:
 5. ~~Rubricas do art. 523 por executado~~ — **feito em 06/12/2026** (ver §4.5).
 
 Roadmap (ideias do usuário, sem decisão de escopo ainda):
-- Sistema mais completo, com **abas por função** (calculadora, carteira de processos, petições…).
-- **Petições pré-definidas**: modelos com campos (`{{processo}}`, `{{executado}}`,
-  `{{valor_atualizado}}`, `{{data_base}}`…) preenchidos pelos dados do processo; saída "copiar texto"
-  (mais simples, primeiro) e depois `.docx`. Candidatas: juntada de cálculo atualizado, Sisbajud/
-  Renajud, suspensão art. 921 CPC, manifestação sobre impugnação, desarquivamento. Aguardando o
-  usuário trazer a lista e modelos anonimizados. Modelos (sem dados) podem ficar no repositório.
+- ~~Abas por função e petições pré-definidas~~ — **feito em 06/12/2026** (§14).
 - **"Atualizar todos"**: recalcular para hoje todos os processos de uma situação, com lista antigo/
   novo/diferença.
 - Espaço para **assinatura** (nome/cargo) no fim da memória — oferecido, não pedido ainda.
@@ -504,3 +510,57 @@ Roadmap (ideias do usuário, sem decisão de escopo ainda):
 - É formado em Direito: discussões jurídicas podem ser técnicas, mas **decisões de critério são dele**.
 - Prefere testar na prática e trazer prints/PDFs; quando reportar erro de leitura, pedir o texto colado.
 - Respostas em português, diretas; interface e textos da ferramenta em português formal.
+
+## 14. Petições (06/12/2026)
+
+> Os modelos originais do usuário (Word/PDF) têm **dados reais** e ficam **fora do repositório** (pasta
+> local dele). Foram usados só para texto, layout e estilo. Nunca copiar trechos com nomes, números de
+> processo, OAB, e-mail, telefone, endereço ou dados bancários reais para cá. Teste com dados fictícios.
+
+### 14.1 Interface
+- Processo aberto tem **seções** (`data-sec`): Processo, Cálculo (sub-abas `data-aba`: Critério, Parcelas,
+  Pagamentos e acréscimos, Cálculo), Petições, Intimações. Intimação ganha "Responder com petição"
+  (sugere modelo pelo texto, `sugerirModelo`).
+- Aba Processo, cartão "Dados para as petições": juízo (botões "Usar …" com o órgão do DJEN), autos
+  originários, como chamar o polo passivo (`tratamento`: neutro/o/a/os/as), qualificação das partes.
+- **Meus dados** (`tela='perfil'`, `db.perfil`): advogados (nome, OAB, UF, tratamento, padrão — vários
+  permitidos), cidade, e-mail, telefone, clientes (nome, qualificação, dados bancários), papel timbrado
+  (logo PNG, marca d'água on/off + intensidade, textos de cabeçalho/rodapé; ou copiar de um .docx).
+- **Modelos de petição** (`tela='modelos'`, `db.modelos`): padrão (só leitura; "Personalizar" cria
+  cópia), próprios (editar/duplicar/excluir), "Importar do Word (.docx)".
+- Editor (`montarEditor`): `contenteditable` + `execCommand`, barra estilo Word (fonte, tamanho, Aa,
+  negrito…, realce, cor, listas, recuo, estilo de parágrafo, alinhamento, espaçamento, inserir campo,
+  [ ] a preencher, R$ por extenso, desfazer/refazer, Ampliar, zoom, destaques). Página = `.folha` com
+  timbre. Lateral: Baixar (Word/PDF), Marcar como protocolada, Pendências (clicáveis), Assinam,
+  Campos automáticos (Atualizar campos), Salvar como meu modelo, Excluir. Salva sozinho (500 ms).
+- Marcador amarelo (`.preencher`/`span.falta`): ao digitar dentro, **só a classe é removida** (não
+  desembrulhar o span: o cursor pulava e "86" virava "68" — bug real, testado no e2e).
+
+### 14.2 Modelos e campos
+- Modelo = HTML com `{{campo}}` (automático, azul) e `[[texto]]` (a preencher, amarelo). Campo sem
+  valor vira marcador amarelo com o nome. Campo de bloco sozinho num parágrafo substitui o parágrafo.
+- Campos (`Peticoes.CAMPOS`): enderecamento, juizo, autos, numero_processo, autos_originarios, acao,
+  exequente, qualificacao_exequente, executado, qualificacao_executado, parte_executada,
+  da_parte_executada (contraída: "em nome **da** parte executada" — nunca escrever "de {{parte_executada}}"
+  antes de substantivo), valor_total, valor_sem_custas, valor_custas, data_calculo, resumo_calculo
+  (tabela), dados_bancarios, por_procurador, local_data, data_extenso, assinatura (nome + OAB/UF,
+  decisão do usuário). Valores vêm do **último cálculo salvo no histórico**.
+- `modelos.js`: mini-marcação por parágrafo (`c|` centro, `s|` sem recuo, `q|` qualificação 4 cm,
+  `cit|` citação, `d|` direita, `''` linha em branco). Modelos: cumprimento de sentença, impugnação aos
+  embargos monitórios, CAGED/PrevJud, suspensão por inventário, dados bancários p/ alvará, juntada de
+  cálculo, alvará + pesquisa de bens, RENAJUD, intimação em novo endereço, acordo, petição simples.
+- Petição salva em `p.peticoes[]`: `{id, modeloId, titulo, html, criada, atualizada, status
+  'rascunho'|'protocolada', protocoladaEm, signatarios}`.
+
+### 14.3 Word e PDF
+- `.docx` gerado no navegador, sem biblioteca: ZIP sem compressão próprio (CRC32) + conversor
+  HTML→OOXML. Página copiada do modelo do usuário: A4, margens sup. 1843 / lat. 1134 / inf. 1276 twips,
+  cabeçalho 426, rodapé 368, Times New Roman 12, entrelinha 1,5, recuo de 1ª linha 1,25 cm. Logo
+  ancorado no cabeçalho; marca d'água = mesma imagem clareada (canvas), atrás do texto, centrada.
+- Leitura de .docx (`lerDocx`): unzip com `DecompressionStream('deflate-raw')`; `modeloDeParagrafos`
+  reconhece endereçamento, autos, data, assinatura, "Termos em que…", troca número CNJ por marcador,
+  nomes de clientes por `{{exequente}}`, imagens por marcador.
+- PDF: impressão do navegador com `body.imp-pet` e `#impPet` (cabeçalho/rodapé/marca fixos; linhas
+  vazias em `thead`/`tfoot` reservam o espaço em cada página).
+- **Lembrar do `?v=`** de `peticoes.js` e `modelos.js` no `index.html` ao mudar esses arquivos.
+
