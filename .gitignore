@@ -2,6 +2,7 @@
 backup-*.json
 dados/
 *.local.json
+datajud-novidades-*.html
 
 # saídas de teste e utilitários
 tests/saida/

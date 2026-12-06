@@ -7,6 +7,8 @@
  *    da regra vigente naquele mês (permite troca, ex.: INPC até 08/2024, IPCA depois).
  *  - Juros de mora: simples, pro rata die (dias/30 × taxa mensal), contados do
  *    vencimento, sobre o principal corrigido. Nunca incidem sobre juros, multa ou honorários.
+ *    Modo "selic" (criterio.jurosTipo): taxa de cada mês = Selic deduzido o IPCA
+ *    (taxa legal do art. 406 do CC), somada mês a mês, pro rata die (dias do mês/dias do mês).
  *  - Multa contratual: percentual sobre o principal corrigido, uma única vez.
  *  - Pagamentos: imputados na data em que ocorreram — primeiro nos juros, depois na
  *    multa, depois no principal, sempre da parcela mais antiga para a mais recente
@@ -74,14 +76,85 @@
    *         acrescimos:[{descricao,percentual,fonte,ativo}] }
    * indices: { INPC:{'2020-03':0.18,...}, IPCA:{...}, ... }
    */
+  function diasNoMes(m) { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); }
+
+  /*
+   * Juros de mora pela Selic, deduzida a atualização monetária (art. 406 do CC).
+   * Taxa do mês m (% a.m.):
+   *  - a partir de 08/2024: a Taxa Legal publicada pelo BCB (série TLEGAL, SGS 29543),
+   *    calculada pela Res. CMN 5.171/2024;
+   *  - antes: Selic do mês (SELIC, SGS 4390) deduzido o IPCA do mesmo mês, pela mesma
+   *    fórmula da resolução — max((1+Selic)/(1+IPCA) − 1; 0).
+   * Retorna {taxa, origem, selic?, ipca?} ou null se faltarem dados.
+   */
+  const INICIO_TLEGAL = '2024-08';
+  function taxaLegalMes(m, indices) {
+    const tl = indices && indices.TLEGAL ? indices.TLEGAL[m] : undefined;
+    if (m >= INICIO_TLEGAL && tl !== undefined && tl !== null) return { taxa: tl, origem: 'TLEGAL' };
+    const s = indices && indices.SELIC ? indices.SELIC[m] : undefined;
+    const i = indices && indices.IPCA ? indices.IPCA[m] : undefined;
+    if (s === undefined || s === null || i === undefined || i === null) return null;
+    const t = Math.max(((1 + s / 100) / (1 + i / 100) - 1) * 100, 0);
+    return { taxa: Math.round(t * 1e6) / 1e6, origem: 'SELIC-IPCA', selic: s, ipca: i };
+  }
+
+  const val = (serie, m) => { const v = serie ? serie[m] : undefined; return v === undefined || v === null ? null : v; };
+
+  /*
+   * Taxa de juros do mês m (% a.m.) nas modalidades da versão 2 do critério:
+   *  - 'selic-correcao': (1 + Selic do mês) ÷ (1 + índice de correção vigente no mês) − 1,
+   *    em todo o período. Mês sem correção ('NENHUM'): Selic sem dedução.
+   *  - 'taxa-legal': Taxa Legal publicada pelo BCB (SGS 29543) desde 08/2024; antes dela,
+   *    a mesma fórmula de 'selic-correcao' (origem marcada como anterior à Taxa Legal).
+   * negativo: 'zerar' (padrão) ou 'manter'. A Taxa Legal publicada já vem com piso zero.
+   * Retorna {taxa, origem, selic?, indice?, vIndice?, bruta?} ou {falta:'...'} se faltar dado.
+   */
+  function taxaJurosMes(m, modo, regras, indices, negativo) {
+    if (modo === 'selic') return taxaLegalMes(m, indices) || { falta: 'Selic/IPCA' }; // regra antiga (reimpressão)
+    if (modo === 'taxa-legal' && m >= INICIO_TLEGAL) {
+      const tl = val(indices && indices.TLEGAL, m);
+      if (tl !== null) return { taxa: tl, origem: 'TLEGAL' };
+      return { falta: 'Taxa Legal' };
+    }
+    const s = val(indices && indices.SELIC, m);
+    const idx = regraDoMes(regras, m);
+    const vi = idx === 'NENHUM' ? 0 : val(indices && indices[idx], m);
+    if (s === null) return { falta: 'Selic' };
+    if (vi === null) return { falta: idx };
+    let t = ((1 + s / 100) / (1 + vi / 100) - 1) * 100;
+    const bruta = Math.round(t * 1e6) / 1e6;
+    if (negativo !== 'manter') t = Math.max(t, 0);
+    return { taxa: Math.round(t * 1e6) / 1e6, origem: modo === 'taxa-legal' ? 'SELIC-ANTES-TL' : 'SELIC', selic: s, indice: idx, vIndice: vi, bruta };
+  }
+
   function calcular(proc, dataCalculo, indices) {
     const crit = proc.criterio || {};
     const regras = crit.indices || [];
-    const taxaJ = (Number(crit.juros) || 0) / 100;
+    const v2 = Number(crit.versao) >= 2;
+    const modoJ = ['selic', 'selic-correcao', 'taxa-legal'].includes(crit.jurosTipo) ? crit.jurosTipo : 'fixo';
+    const jurosSelic = modoJ !== 'fixo';
+    const taxaJ = jurosSelic ? 0 : (Number(crit.juros) || 0) / 100;
     const taxaM = (Number(crit.multa) || 0) / 100;
     const cache = {};
     const F = (a, b) => fator(a, b, regras, indices, cache);
-    const avisos = new Set();
+    const avisos = new Set();       // só na tela
+    const observacoes = new Set();  // fatos que vão para a memória
+    const mesesJuros = {}; // m -> {taxa, origem, ...} (modos Selic)
+
+    // Soma das taxas mensais (em fração) entre duas datas, pro rata die dentro de cada mês.
+    function taxaSelicPeriodo(ini, ate) {
+      let soma = 0, d = ini;
+      while (d < ate) {
+        const m = ym(d), prox = nextYm(m) + '-01', fim = prox < ate ? prox : ate;
+        if (!(m in mesesJuros)) mesesJuros[m] = taxaJurosMes(m, modoJ, regras, indices, crit.jurosNegativo);
+        const t = mesesJuros[m];
+        if (t.falta) observacoes.add((modoJ === 'selic' ? 'Taxa de juros (Selic − IPCA) não disponível: ' + fmtYm(m) : t.falta + ' de ' + fmtYm(m) + (/^(Selic|Taxa)/.test(t.falta) ? ' ainda não divulgada' : ' ainda não divulgado')) + ' (mês considerado sem juros).');
+        else soma += (t.taxa / 100) * days(d, fim) / diasNoMes(m);
+        d = fim;
+      }
+      return soma;
+    }
+    const taxaPeriodo = (ini, ate) => (ate > ini ? (jurosSelic ? taxaSelicPeriodo(ini, ate) : taxaJ * days(ini, ate) / 30) : 0);
 
     const parcelas = (proc.parcelas || [])
       .filter((p) => p.vencimento && Number(p.valor) > 0)
@@ -92,17 +165,21 @@
         Mn: 0,                       // multa pendente (nominal)
         multaAplicada: false,
         tJ: p.vencimento,            // última data até a qual os juros foram apurados
+        taxaAc: 0,                   // taxa de juros acumulada no período (fração)
         jurosPagos: 0, multaPaga: 0, principalPago: 0,
       }))
       .sort((a, b) => a.venc.localeCompare(b.venc));
 
-    if (parcelas.some((p) => p.venc > dataCalculo)) avisos.add('Há parcelas com vencimento posterior à data do cálculo: entram sem correção, juros ou multa.');
+    if (parcelas.some((p) => p.venc > dataCalculo)) observacoes.add('Há parcelas com vencimento posterior à data do cálculo: entram sem correção, juros ou multa.');
 
     function acumular(p, ate) {
       if (p.venc >= ate) return;
       if (!p.multaAplicada) { p.Mn += taxaM * p.valor; p.multaAplicada = true; }
       const ini = p.tJ > p.venc ? p.tJ : p.venc;
-      if (ate > ini) { p.Jn += p.N * taxaJ * days(ini, ate) / 30; p.tJ = ate; }
+      if (ate > ini) {
+        const t = taxaPeriodo(ini, ate);
+        p.Jn += p.N * t; p.taxaAc += t; p.tJ = ate;
+      }
     }
 
     const pagos = (proc.pagamentos || [])
@@ -141,7 +218,7 @@
 
     const linhas = parcelas.map((p) => {
       const fc = F(p.venc, dataCalculo);
-      fc.faltantes.forEach((x) => avisos.add('Índice não disponível: ' + x + ' (mês considerado sem variação).'));
+      fc.faltantes.forEach((x) => observacoes.add('Índice não disponível: ' + x + ' (mês considerado sem variação).'));
       const principal = r2(p.N * fc.fator);
       const juros = r2(p.Jn * fc.fator);
       const multa = r2(p.Mn * fc.fator);
@@ -150,6 +227,7 @@
         valorOriginal: r2(p.valor), saldoNominal: r2(p.N),
         fator: fc.fator, mesesIndice: fc.meses,
         dias: p.venc < dataCalculo ? days(p.venc, dataCalculo) : 0,
+        taxaJurosAcum: Math.round(p.taxaAc * 1e8) / 1e6, // % acumulado no período
         principal, juros, multa, total: r2(principal + juros + multa),
         pagos: { juros: r2(p.jurosPagos), multa: r2(p.multaPaga), principal: r2(p.principalPago) },
       };
@@ -163,19 +241,78 @@
       .filter((d) => d.data && Number(d.valor) > 0 && d.data <= dataCalculo)
       .map((d) => {
         const fc = F(d.data, dataCalculo);
-        fc.faltantes.forEach((x) => avisos.add('Índice não disponível: ' + x + ' (mês considerado sem variação).'));
-        return { data: d.data, descricao: d.descricao || '', valor: r2(Number(d.valor)), fator: fc.fator, corrigido: r2(Number(d.valor) * fc.fator) };
-      });
+        fc.faltantes.forEach((x) => observacoes.add('Índice não disponível: ' + x + ' (mês considerado sem variação).'));
+        return { data: d.data, descricao: d.descricao || '', evento: d.evento || '', valor: r2(Number(d.valor)), fator: fc.fator, mesesIndice: fc.meses, corrigido: r2(Number(d.valor) * fc.fator) };
+      })
+      .sort((a, b) => a.data.localeCompare(b.data));
     tot.despesas = r2(desp.reduce((s, d) => s + d.corrigido, 0));
 
-    const acres = (proc.acrescimos || [])
-      .filter((a) => a.ativo !== false && Number(a.percentual) > 0)
-      .map((a) => ({ descricao: a.descricao || 'Acréscimo', fonte: a.fonte || '', percentual: Number(a.percentual), base: tot.debito, valor: r2(tot.debito * Number(a.percentual) / 100) }));
+    // Honorários fixados em decisão (versão 2): rubrica única, base própria, devedores solidários.
+    const hon = (proc.honorarios || []).filter((h) => h.ativo !== false).map((h) => {
+      const pct = Number(h.percentual) || 0;
+      const o = { descricao: h.descricao || 'Honorários', fonte: h.fonte || '', tipoBase: h.base || 'debito', percentual: pct, devedores: h.devedores || '', mesesIndice: [] };
+      if (o.tipoBase === 'causa') {
+        const vc = Number(h.valorCausa) || 0, dA = h.dataAjuizamento || dataCalculo;
+        const fc = F(dA, dataCalculo);
+        fc.faltantes.forEach((x) => observacoes.add('Índice não disponível: ' + x + ' (mês considerado sem variação).'));
+        const corr = r2(vc * fc.fator);
+        const tj = h.jurosDesde && h.jurosDesde < dataCalculo ? taxaPeriodo(h.jurosDesde, dataCalculo) : 0;
+        const juros = r2(corr * tj);
+        Object.assign(o, { valorCausa: r2(vc), dataAjuizamento: dA, fator: fc.fator, mesesIndice: fc.meses, corrigido: corr, jurosDesde: tj ? h.jurosDesde : '', taxaJuros: Math.round(tj * 1e8) / 1e6, juros, base: r2(corr + juros) });
+        o.valor = r2(o.base * pct / 100);
+      } else if (o.tipoBase === 'fixo') {
+        const vf = Number(h.valorFixo) || 0;
+        const fc = h.dataFixo && h.dataFixo < dataCalculo ? F(h.dataFixo, dataCalculo) : { fator: 1, meses: [], faltantes: [] };
+        fc.faltantes.forEach((x) => observacoes.add('Índice não disponível: ' + x + ' (mês considerado sem variação).'));
+        Object.assign(o, { valorFixo: r2(vf), dataFixo: h.dataFixo || '', fator: fc.fator, mesesIndice: fc.meses, base: r2(vf), valor: r2(vf * fc.fator), percentual: null });
+      } else {
+        o.tipoBase = 'debito'; o.base = tot.debito; o.valor = r2(tot.debito * pct / 100);
+      }
+      return o;
+    }).filter((o) => o.valor > 0 || o.tipoBase === 'fixo');
+    tot.honorarios = r2(hon.reduce((s, h) => s + h.valor, 0));
+
+    // Acréscimos (art. 523, §1º, etc.), sobre o débito na data do cálculo.
+    const ativos = (proc.acrescimos || []).filter((a) => a.ativo !== false && Number(a.percentual) > 0);
+    const dBR = (s) => s.split('-').reverse().join('/');
+    let acres = [], excluidos = [], naoIncidentes = [];
+    if (!v2) {
+      // Regra antiga (só para reimprimir cálculos salvos antes da versão 2): cada linha soma.
+      naoIncidentes = ativos.filter((a) => a.desde && a.desde >= dataCalculo)
+        .map((a) => ({ descricao: a.descricao || 'Acréscimo', executado: a.executado || '', desde: a.desde, percentual: Number(a.percentual) }));
+      acres = ativos.filter((a) => !(a.desde && a.desde >= dataCalculo))
+        .map((a) => ({ descricao: a.descricao || 'Acréscimo', fonte: a.fonte || '', executado: a.executado || '', desde: a.desde || '', percentual: Number(a.percentual), base: tot.debito, valor: r2(tot.debito * Number(a.percentual) / 100),
+          executados: a.executado || a.desde ? [{ executado: a.executado || '', desde: a.desde || '', situacao: 'responde', motivo: '' }] : [] }));
+      naoIncidentes.forEach((a) => avisos.add('"' + a.descricao + '"' + (a.executado ? ' (' + a.executado + ')' : '') + ' não incluído: o prazo termina em ' + dBR(a.desde) + ', depois da data do cálculo.'));
+    } else {
+      // Versão 2: linhas com a mesma descrição e percentual são UMA rubrica (obrigação solidária),
+      // contada uma vez; cada executado responde a partir do fim do próprio prazo.
+      const grupos = new Map();
+      ativos.forEach((a) => {
+        const k = (a.descricao || 'Acréscimo').trim().toLowerCase() + '|' + Number(a.percentual);
+        if (!grupos.has(k)) grupos.set(k, []);
+        grupos.get(k).push(a);
+      });
+      for (const linhasG of grupos.values()) {
+        const a0 = linhasG[0];
+        const executados = linhasG.map((a) => ({
+          executado: a.executado || '', desde: a.desde || '', motivo: a.motivo || '',
+          situacao: a.status === 'discussao' ? 'discussao' : a.desde && a.desde >= dataCalculo ? 'prazo-aberto' : 'responde',
+        }));
+        const g = { descricao: a0.descricao || 'Acréscimo', fonte: (linhasG.find((a) => a.fonte) || {}).fonte || '', percentual: Number(a0.percentual), executados,
+          executado: a0.executado || '', desde: a0.desde || '' };
+        if (executados.some((e) => e.situacao === 'responde')) { g.base = tot.debito; g.valor = r2(tot.debito * g.percentual / 100); acres.push(g); }
+        else excluidos.push(g);
+      }
+    }
     tot.acrescimos = r2(acres.reduce((s, a) => s + a.valor, 0));
     tot.credito = r2(credito);
-    tot.total = r2(tot.debito + tot.despesas + tot.acrescimos - tot.credito);
+    tot.total = r2(tot.debito + tot.despesas + tot.honorarios + tot.acrescimos - tot.credito);
 
-    return { dataCalculo, linhas, imputacoes, despesas: desp, acrescimos: acres, totais: tot, avisos: [...avisos], regras, taxaJuros: taxaJ * 100, taxaMulta: taxaM * 100 };
+    const jurosMeses = Object.keys(mesesJuros).sort().filter((m) => !mesesJuros[m].falta).map((m) => ({ m, ...mesesJuros[m] }));
+    return { dataCalculo, versao: v2 ? 2 : 1, linhas, imputacoes, despesas: desp, honorarios: hon, acrescimos: acres, acrescimosExcluidos: excluidos, acrescimosNaoIncidentes: naoIncidentes, totais: tot,
+      avisos: [...avisos], observacoes: [...observacoes], regras,
+      jurosTipo: modoJ, jurosNegativo: crit.jurosNegativo === 'manter' ? 'manter' : 'zerar', jurosMeses, taxaJuros: taxaJ * 100, taxaMulta: taxaM * 100 };
   }
 
   /*
@@ -251,5 +388,5 @@
     return { parcelas, problemas, totalRelatorio: tl ? br(tl[1]) : null, qtdRelatorio: tq ? Number(tq[1]) : null };
   }
 
-  return { calcular, fator, regraDoMes, days, r2, fmtYm, lerRelatorio };
+  return { calcular, fator, regraDoMes, taxaLegalMes, taxaJurosMes, days, r2, fmtYm, lerRelatorio };
 });

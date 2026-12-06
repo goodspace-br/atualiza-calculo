@@ -41,11 +41,24 @@ header .acts{display:flex;gap:8px;flex-wrap:wrap}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .banner{padding:10px max(3vw,16px);background:var(--warn-bg);color:var(--warn);font-size:14px;border-bottom:1px solid var(--line)}
 .banner:empty{display:none}
+.badge{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--warn);color:var(--paper);font-size:12px;font-weight:700;line-height:20px;text-align:center}
+.int-g{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:14px 16px;margin-bottom:12px}
+.int-g .cab{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.int-g .cab b{font-size:16px;overflow-wrap:anywhere}
+.int-i{border-top:1px solid var(--line);padding:10px 0 4px}
+.int-i.nova{border-left:3px solid var(--warn);padding-left:10px;margin-left:-13px}
+.int-i .meta{font-size:14px}.int-i .meta b{font-weight:600}
+.int-i details{margin-top:4px}.int-i summary{cursor:pointer;color:var(--muted);font-size:14px}
+.int-i .txt{white-space:pre-wrap;font-size:14px;background:var(--bg);border-radius:8px;padding:10px 12px;margin-top:6px;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.sug{background:var(--soft);border-radius:8px;padding:8px 12px;margin-top:6px;font-size:14px}
+.int-cfg{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.int-cfg label.f{flex:0 1 180px}
 </style>
 <header>
   <h1>Atualiza Cálculo</h1>
   <div id="indStatus">Carregando índices…</div>
   <div class="acts">
+    <button class="btn ghost sm" id="bIntim">Intimações<span id="intBadge" class="badge" hidden></span></button>
     <button class="btn ghost sm" id="bExport">Exportar backup</button>
     <label class="btn ghost sm" for="fImport" style="display:inline-flex;align-items:center">Importar backup</label>
     <input type="file" id="fImport" accept="application/json" hidden>
@@ -127,8 +140,10 @@ label.f textarea{min-height:80px;resize:vertical}
 .mc-crit{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:0}
 .mc-crit dt{font-weight:600;color:#14213d}.mc-crit dd{margin:0}
 .mc-res{border:1.5px solid #14213d;border-radius:6px;padding:10px 12px}
-.mc-res div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
-.mc-res span:last-child{white-space:nowrap}
+.mc-res div{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:2px 0}
+.mc-res div>span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.mc-res div>span:last-child{flex:0 0 auto;white-space:nowrap;text-align:right}
+.mc-res small{display:block;font-size:11px;color:#4a5260}
 .mc-res .tt{border-top:1.5px solid #14213d;margin-top:6px;padding-top:6px;font-weight:700;font-size:15px}
 #memoria h4{margin:20px 0 6px;font-size:13.5px;color:#14213d;break-after:avoid}
 .mc-t tr{break-inside:avoid}
@@ -151,11 +166,16 @@ label.f textarea{min-height:80px;resize:vertical}
  .wrap{display:block}main{padding:0}#memoria{border:0;padding:0}
  @page{margin:0}
  #memoria{overflow:visible;border-radius:0;padding:14mm 14mm!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
- .mc-t{min-width:0!important}
+ .mc-t{min-width:0!important;font-size:11px}
+ .mc-t th{white-space:normal;vertical-align:bottom}
+ .mc-t th,.mc-t td{padding:3px 4px}
+ .mc-t.idx{font-size:10px}.mc-t.idx td,.mc-t.idx th{padding:2px 3px}
 }
 </style>
 
-<script src="calc.js?v=20261205g"></script>
+<script src="calc.js?v=20261206c"></script>
+<script src="djen.js?v=20261206d"></script>
+<script src="prazos.js?v=20261206a"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -165,13 +185,63 @@ const INDS = {INPC:'INPC', IPCA:'IPCA', IGPM:'IGP-M', NENHUM:'Sem correção'};
 const ATALHOS = [
   ['Multa do art. 523, §1º, CPC', 10, 'Art. 523, §1º, CPC'],
   ['Honorários do art. 523, §1º, CPC', 10, 'Art. 523, §1º, CPC'],
-  ['Honorários de sucumbência', 10, 'Sentença'],
-  ['Honorários do art. 827 CPC', 10, 'Despacho inicial (art. 827 CPC)'],
 ];
+const ATALHOS_HON = [
+  ['Honorários de sucumbência', 10, 'Sentença', 'debito'],
+  ['Honorários do art. 827 CPC', 10, 'Despacho inicial (art. 827 CPC)', 'debito'],
+  ['Honorários do art. 701 CPC', 5, 'Decisão inicial da monitória (art. 701 CPC)', 'causa'],
+];
+const TIPOS_JUROS = {'fixo': 'Taxa fixa ao mês', 'selic-correcao': 'Selic deduzida a correção monetária', 'taxa-legal': 'Taxa Legal oficial (BCB 29543, art. 406 CC)', 'selic': 'Selic − IPCA / Taxa Legal (regra antiga)'};
+const AJUDA_JUROS = {
+  'fixo': '',
+  'selic-correcao': 'Taxa de cada mês = (1 + Selic do mês) ÷ (1 + índice da correção vigente naquele mês) − 1, em todo o período. Sem correção no mês: Selic pura. Mês sem Selic ou índice divulgado: sem juros, com observação. Juros simples, pro rata die.',
+  'taxa-legal': 'Só quando a decisão mandar "taxa legal do art. 406". Desde 08/2024, a Taxa Legal publicada pelo Banco Central; antes, a fórmula Selic deduzida a correção, com observação na memória.',
+  'selic': 'Regra usada antes de 06/12/2026 (Taxa Legal desde 08/2024; antes, Selic − IPCA). Escolha uma das opções novas.',
+};
 
 let db = {processos: [], ultimoBackup: null};
 let indices = {}, indInfo = null;
-let atual = null, aba = 'processo', ultimoRes = null;
+let atual = null, aba = 'processo', ultimoRes = null, tela = null; // tela: null | 'intimacoes'
+const UFS = ['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
+// Partes em dois campos (polo ativo / passivo). "partes" continua existindo, derivado, para busca,
+// histórico antigo e compatibilidade. Dados antigos: "A x B" vira ativo A / passivo B; sem " x ", passivo.
+const rotPolos = (origem) => origem === 'outra' ? ['Autor(a)', 'Réu/ré'] : ['Exequente', 'Executado(a)'];
+function syncPartes(p) { p.partes = [p.ativo, p.passivo].map((x) => (x || '').trim()).filter(Boolean).join(' x '); }
+const pessoasPassivo = (p) => String(p.passivo || '').split(/\s+e\s+|\s*;\s*/).map((s) => s.trim()).filter(Boolean);
+function migrarPartes(p) {
+  if (typeof p.ativo === 'string' && typeof p.passivo === 'string') return;
+  const s = String(p.partes || ''), i = s.indexOf(' x ');
+  p.ativo = i >= 0 ? s.slice(0, i).trim() : '';
+  p.passivo = i >= 0 ? s.slice(i + 3).trim() : s.trim();
+}
+// Versão 2 do critério (06/12/2026): juros "Selic deduzida a correção" pelo índice da própria
+// correção, fontes por critério, honorários fixados em decisão em seção própria, art. 523 contado
+// uma vez. Processos são migrados; o histórico salvo (snap) fica como estava e é reimpresso pela regra antiga.
+const eh523 = (s) => /523/.test(String(s || ''));
+function migrarV2(p) {
+  const c = p.criterio = p.criterio || {fonte: '', indices: [], juros: '', multa: '', obs: ''};
+  if (!Array.isArray(p.honorarios)) p.honorarios = [];
+  if (typeof p.obsFinais !== 'string') p.obsFinais = '';
+  (p.despesas || []).forEach((d) => { if (typeof d.evento !== 'string') d.evento = ''; });
+  (p.acrescimos || []).forEach((a) => { if (!a.status) a.status = 'incluida'; if (typeof a.motivo !== 'string') a.motivo = ''; });
+  ['fonteCorrecao', 'fonteJuros', 'fonteMulta', 'multaDemonstracao'].forEach((k) => { if (typeof c[k] !== 'string') c[k] = ''; });
+  if (!c.jurosNegativo) c.jurosNegativo = 'zerar';
+  if (Number(c.versao) >= 2) return;
+  if (c.jurosTipo === 'selic') c.jurosTipo = 'selic-correcao';
+  if (!c.jurosTipo) c.jurosTipo = 'fixo';
+  // acréscimos que não são do art. 523 viram honorários fixados em decisão, com base no débito (mesmo valor)
+  const outros = (p.acrescimos || []).filter((a) => !eh523(a.descricao) && !eh523(a.fonte));
+  p.acrescimos = (p.acrescimos || []).filter((a) => !outros.includes(a));
+  outros.forEach((a) => p.honorarios.push(novoHonorario(p, {ativo: a.ativo !== false, descricao: a.descricao, percentual: a.percentual, fonte: a.fonte})));
+  c.versao = 2;
+}
+function novoHonorario(p, o) {
+  return Object.assign({id: uid(), ativo: true, descricao: 'Honorários', percentual: '', fonte: '', base: 'debito', valorCausa: '', dataAjuizamento: '', jurosDesde: '', valorFixo: '', dataFixo: '', devedores: pessoasPassivo(p).join(', ')}, o || {});
+}
+function garantirDjen() {
+  (db.processos || []).forEach((p) => { migrarPartes(p); migrarV2(p); }); db.djen = Object.assign({oab: '', uf: 'SC', ultimaBusca: '', itens: []}, db.djen || {}); if (!Array.isArray(db.djen.itens)) db.djen.itens = []; if (typeof db.feriadosExtras !== 'string') db.feriadosExtras = ''; }
+const temPrazos = () => typeof Prazos !== 'undefined' && typeof Prazos.vencimento === 'function';
+const extrasFeriados = () => (temPrazos() ? Prazos.lerExtras(db.feriadosExtras).dias : {});
 
 // ---------- utilidades ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -186,6 +256,7 @@ const diasDesde = (s) => s ? Math.round((new Date(hoje()) - new Date(s.slice(0, 
 
 function carregar() {
   try { const d = JSON.parse(localStorage.getItem(LS)); if (d && Array.isArray(d.processos)) db = d; } catch (e) { banner('Não foi possível ler os dados salvos neste navegador.'); }
+  garantirDjen();
 }
 let tSalvar = null;
 function gravar() {
@@ -214,7 +285,7 @@ async function carregarIndices() {
     const r = await fetch('indices.json', {cache: 'no-cache'});
     indInfo = await r.json();
     indices = indInfo.series || {};
-    const ult = Object.entries(indices).map(([k, v]) => { const ks = Object.keys(v); return ks.length ? INDS[k] + ' até ' + Calc.fmtYm(ks[ks.length - 1]) : null; }).filter(Boolean);
+    const ult = Object.entries(indices).map(([k, v]) => { const ks = Object.keys(v); return ks.length ? ({...INDS, SELIC: 'Selic', TLEGAL: 'Taxa Legal'}[k] || k) + ' até ' + Calc.fmtYm(ks[ks.length - 1]) : null; }).filter(Boolean);
     $('#indStatus').textContent = ult.length ? 'Índices BCB: ' + ult.join(' · ') + (indInfo.atualizado ? ' — conferido em ' + dBR(indInfo.atualizado) : '') : 'Índices ainda não carregados: a rotina de atualização ainda não rodou.';
   } catch (e) {
     $('#indStatus').textContent = 'Não foi possível carregar os índices (abra pelo endereço do site, não pelo arquivo).';
@@ -223,11 +294,14 @@ async function carregarIndices() {
 
 // ---------- modelo ----------
 function novoProcesso() {
-  return {id: uid(), numero: '', partes: '', origem: 'execucao', fase: FASES[0], prazo: {descricao: '', data: ''}, anotacoes: '', criado: hoje(),
-    criterio: {fonte: '', indices: [], juros: '', multa: '', obs: ''},
-    parcelas: [], pagamentos: [], despesas: [], acrescimos: [], historico: [], valorAnterior: {data: '', valor: ''}};
+  return {id: uid(), numero: '', partes: '', ativo: '', passivo: '', origem: 'execucao', fase: FASES[0], prazo: {descricao: '', data: ''}, anotacoes: '', criado: hoje(),
+    criterio: {versao: 2, fonte: '', indices: [], fonteCorrecao: '', jurosTipo: 'fixo', juros: '', jurosNegativo: 'zerar', fonteJuros: '', multa: '', fonteMulta: '', multaDemonstracao: '', obs: ''},
+    parcelas: [], pagamentos: [], despesas: [], honorarios: [], acrescimos: [], historico: [], valorAnterior: {data: '', valor: ''}, obsFinais: ''};
 }
 const proc = () => db.processos.find((p) => p.id === atual);
+const soDig = (s) => String(s || '').replace(/\D/g, '');
+const intimDe = (p) => { const n = soDig(p.numero); return n ? db.djen.itens.filter((x) => x.processo === n) : []; };
+const novasDe = (p) => intimDe(p).filter((x) => !x.lida).length;
 
 // ---------- lista ----------
 function renderLista() {
@@ -248,8 +322,9 @@ function renderLista() {
     const d = h ? diasDesde(h.salvoEm) : null;
     return '<li><button data-id="' + esc(p.id) + '" aria-current="' + (p.id === atual) + '">' +
       '<div class="n">' + esc(p.numero || 'Sem número') + '</div>' +
-      '<div class="s">' + esc(p.partes || '—') + '</div>' +
+      '<div class="s">' + (p.passivo ? esc(p.passivo) : esc(p.ativo || p.partes || '—')) + '</div>' +
       prazoHtml(p) +
+      (() => { const n = novasDe(p); return n ? '<div class="pz prox">● ' + n + (n === 1 ? ' intimação nova' : ' intimações novas') + '</div>' : ''; })() +
       '<div class="s">' + esc(p.fase) + ' · ' + (h ? '<span class="' + (d > 30 ? 'old' : '') + '">' + brl(h.total) + ' em ' + dBR(h.dataCalculo) + '</span>' : 'sem cálculo salvo') + '</div>' +
       '</button></li>';
   }).join('') : '<li class="vazio">' + (db.processos.length ? 'Nenhum processo encontrado.' : 'Nenhum processo cadastrado.') + '</li>';
@@ -267,6 +342,8 @@ function prazoHtml(p) { const z = prazoInfo(p); return z ? '<div class="pz ' + z
 // ---------- telas ----------
 function render() {
   renderLista();
+  atualizarBadge();
+  if (tela === 'intimacoes') return telaIntimacoes();
   const p = proc();
   if (!p) {
     $('#main').innerHTML = '<div class="inicio"><h2>Atualização de cálculos, sempre desde a origem</h2><p>Cadastre o processo, informe as parcelas da instituição e o critério do contrato ou da sentença. A ferramenta corrige, aplica juros e multa e gera a memória de cálculo para juntar aos autos.</p><button class="btn pri" id="bNovo2">+ Novo processo</button></div>';
@@ -275,13 +352,14 @@ function render() {
   }
   const ult = p.historico[p.historico.length - 1];
   const dUlt = ult ? diasDesde(ult.dataCalculo) : 0;
-  const abas = [['processo', 'Processo'], ['criterio', 'Critério'], ['parcelas', 'Parcelas (' + p.parcelas.length + ')'], ['eventos', 'Pagamentos e acréscimos'], ['calculo', 'Cálculo']];
+  const nInt = intimDe(p).length, nNovas = novasDe(p);
+  const abas = [['processo', 'Processo'], ['criterio', 'Critério'], ['parcelas', 'Parcelas (' + p.parcelas.length + ')'], ['eventos', 'Pagamentos e acréscimos'], ['calculo', 'Cálculo'], ['intimacoes', 'Intimações (' + nInt + ')' + (nNovas ? '<span class="badge">' + nNovas + '</span>' : '')]];
   $('#main').innerHTML =
     '<div class="titulo"><h2>' + esc(p.numero || 'Novo processo') + '</h2><button class="btn sm del noprint" id="bExcluir">Excluir processo</button></div>' +
     (ult ? '<div class="ultcalc noprint"><span>Último cálculo salvo: <b>' + brl(ult.total) + '</b> com data-base ' + dBR(ult.dataCalculo) + (dUlt ? ' (há ' + dUlt + (dUlt === 1 ? ' dia' : ' dias') + ')' : '') + '</span><button class="btn pri sm" id="bAtualizar">Atualizar para hoje</button></div>' : '') +
     '<div class="tabs" role="tablist">' + abas.map(([k, t]) => '<button role="tab" data-aba="' + k + '" aria-selected="' + (aba === k) + '">' + t + '</button>').join('') + '</div>' +
     '<div id="painel"></div>';
-  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo})[aba](p);
+  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc})[aba](p);
   const ba = $('#bAtualizar');
   if (ba) ba.onclick = () => { aba = 'calculo'; render(); const d = $('#dCalc'); if (d && d.value !== hoje()) { d.value = hoje(); calcular(p); } window.scrollTo(0, 0); };
 }
@@ -289,10 +367,15 @@ function render() {
 function campo(label, html, hint) { return '<label class="f">' + label + html + (hint ? '<span class="hint">' + hint + '</span>' : '') + '</label>'; }
 
 function telaProcesso(p) {
-  $('#painel').innerHTML = '<div class="card"><div class="grid">' +
+  const [rA, rP] = rotPolos(p.origem);
+  $('#painel').innerHTML = (p.criadoDjen && !p.passivo ? '<div class="aviso">Cadastrado a partir das intimações do DJEN. As intimações trazem só a parte intimada: informe o(a) ' + rP.toLowerCase() + '.</div>' : '') +
+    '<div class="card"><div class="grid">' +
     campo('Número do processo', '<input data-k="numero" value="' + esc(p.numero) + '" placeholder="0000000-00.0000.8.24.0000">') +
-    campo('Partes (pode usar só iniciais)', '<input data-k="partes" value="' + esc(p.partes) + '">') +
     campo('Origem', '<select data-k="origem">' + Object.entries(ORIGENS).map(([k, t]) => '<option value="' + k + '"' + (p.origem === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>') +
+    '</div><div class="grid" style="margin-top:12px">' +
+    campo(rA + ' (polo ativo)', '<input data-pt="ativo" value="' + esc(p.ativo) + '">', 'Separe várias partes com " e ".') +
+    campo(rP + ' (polo passivo)', '<input data-pt="passivo" value="' + esc(p.passivo) + '">', 'Pode usar só as iniciais.') +
+    '</div><div class="grid" style="margin-top:12px">' +
     campo('Situação atual', '<input data-k="fase" list="listaFases" value="' + esc(p.fase) + '"><datalist id="listaFases">' + [...new Set([...FASES, ...db.processos.map((x) => x.fase).filter(Boolean)])].map((f) => '<option value="' + esc(f) + '">').join('') + '</datalist>', 'Escolha da lista ou escreva outra situação.') +
     '</div></div>' +
     '<div class="card"><h3>Prazo em curso</h3><div class="grid">' +
@@ -301,6 +384,8 @@ function telaProcesso(p) {
     '</div><div class="row"><span id="pzStatus">' + prazoHtml(p).replace('class="pz', 'class="hint pz') + '</span>' + ((p.prazo || {}).data ? '<button class="btn sm" id="pzLimpar" style="margin-left:auto">Prazo cumprido / limpar</button>' : '') + '</div></div>' +
     '<div class="card">' + campo('Anotações', '<textarea data-k="anotacoes">' + esc(p.anotacoes) + '</textarea>') + '</div>';
   ligarCampos(p);
+  document.querySelectorAll('#painel [data-pt]').forEach((el) => el.oninput = () => { p[el.dataset.pt] = el.value; syncPartes(p); salvar(); renderLista(); });
+  const so = $('#painel [data-k="origem"]'); if (so) so.addEventListener('change', () => render()); // rótulos dos polos mudam com a origem
   const pz = () => { p.prazo = {descricao: $('#pzDesc').value, data: $('#pzData').value}; salvar(); renderLista(); $('#pzStatus').innerHTML = prazoHtml(p).replace('class="pz', 'class="hint pz'); };
   $('#pzDesc').oninput = pz; $('#pzData').onchange = pz;
   const lp = $('#pzLimpar'); if (lp) lp.onclick = () => { p.prazo = {descricao: '', data: ''}; salvar(); render(); };
@@ -320,15 +405,27 @@ function telaCriterio(p) {
     '</tbody></table></div>' +
     '<p class="hint">Deixe "a partir de" vazio na primeira linha para valer desde o início. Cada linha seguinte troca o índice a partir do mês indicado.</p>' +
     '<div class="row"><button class="btn sm" id="bAddR">+ Índice</button><button class="btn sm" id="bCGJ">INPC até 08/2024 e IPCA a partir de 09/2024</button></div>' +
-    '<p class="hint">O segundo botão segue o Provimento 13/96 e a Circular 345/2024 da CGJ/SC, para quando o contrato é omisso. Se o contrato fixa o índice (ex.: INPC até o pagamento), use só ele.</p></div>' +
-    '<div class="card"><h3>Juros e multa contratual</h3><div class="grid">' +
-    campo('Juros de mora (% ao mês, simples, pro rata)', '<input data-c="juros" inputmode="decimal" value="' + esc(c.juros) + '" placeholder="Ex.: 1">') +
-    campo('Multa contratual (% sobre o principal corrigido)', '<input data-c="multa" inputmode="decimal" value="' + esc(c.multa) + '" placeholder="Ex.: 2">', 'Em relação de consumo, o teto é 2% (art. 52, §1º, CDC).') +
-    '</div><div style="margin-top:12px">' + campo('Observações sobre o critério', '<textarea data-c="obs">' + esc(c.obs) + '</textarea>') + '</div></div>';
+    '<p class="hint">O segundo botão segue o Provimento 13/96 e a Circular 345/2024 da CGJ/SC, para quando o contrato é omisso. Se o contrato fixa o índice (ex.: INPC até o pagamento), use só ele.</p>' +
+    '<div class="row"><button class="btn sm" id="bIpcaSelic">IPCA + juros pela Selic deduzida a correção</button></div>' +
+    '<p class="hint">Para decisões que mandam "correção pelo IPCA e juros de mora pela Selic, deduzida a atualização monetária". Ajusta a correção e os juros; a multa fica como está.</p>' +
+    '<div style="margin-top:12px">' + campo('Fonte da correção', '<input data-c="fonteCorrecao" value="' + esc(c.fonteCorrecao) + '" placeholder="Ex.: Contrato, cláusula 5ª (evento 1, anexo 3)">', 'Impressa na linha da correção. Vazio = só a fonte geral.') + '</div></div>' +
+    '<div class="card"><h3>Juros de mora</h3><div class="grid">' +
+    campo('Tipo de juros de mora', '<select data-c="jurosTipo">' + Object.entries(TIPOS_JUROS).filter(([k]) => k !== 'selic' || c.jurosTipo === 'selic').map(([k, t]) => '<option value="' + k + '"' + ((c.jurosTipo || 'fixo') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>', AJUDA_JUROS[c.jurosTipo || 'fixo']) +
+    (c.jurosTipo === 'selic-correcao' || c.jurosTipo === 'taxa-legal'
+      ? campo('Mês com taxa negativa', '<select data-c="jurosNegativo"><option value="zerar"' + (c.jurosNegativo !== 'manter' ? ' selected' : '') + '>Zerar (padrão)</option><option value="manter"' + (c.jurosNegativo === 'manter' ? ' selected' : '') + '>Manter negativo</option></select>', 'Quando o índice de correção do mês supera a Selic. A memória informa a opção usada.')
+      : campo('Juros de mora (% ao mês, simples, pro rata)', '<input data-c="juros" inputmode="decimal" value="' + esc(c.juros) + '" placeholder="Ex.: 1">')) +
+    '</div><div style="margin-top:12px">' + campo('Fonte dos juros', '<input data-c="fonteJuros" value="' + esc(c.fonteJuros) + '" placeholder="Ex.: Despacho, evento 83, item 2">', 'Impressa na linha dos juros.') + '</div></div>' +
+    '<div class="card"><h3>Multa contratual</h3><div class="grid">' +
+    campo('Multa contratual (% sobre o principal corrigido)', '<input data-c="multa" inputmode="decimal" value="' + esc(c.multa) + '" placeholder="Ex.: 2">', 'Use 0 se não houver ou se foi excluída. Em relação de consumo, o teto é 2% (art. 52, §1º, CDC).') +
+    campo('Fonte da multa', '<input data-c="fonteMulta" value="' + esc(c.fonteMulta) + '" placeholder="Ex.: Contrato, cláusula 7ª">') +
+    '</div><div style="margin-top:12px">' + campo('Demonstração de que está no título e sem duplicidade', '<textarea data-c="multaDemonstracao" placeholder="Ex.: acolhida na sentença, evento 50; valor de partida sem multa">' + esc(c.multaDemonstracao) + '</textarea>', 'Sai na memória junto da linha da multa. Com multa acima de zero e este campo vazio, a tela avisa antes de imprimir.') + '</div>' +
+    '<div style="margin-top:12px">' + campo('Observações sobre o critério', '<textarea data-c="obs">' + esc(c.obs) + '</textarea>') + '</div></div>';
 
   document.querySelectorAll('[data-c]').forEach((el) => el.oninput = () => {
     c[el.dataset.c] = (el.dataset.c === 'juros' || el.dataset.c === 'multa') ? el.value.replace('.', ',') : el.value; salvar();
+    if (el.dataset.c === 'jurosTipo') render();
   });
+  $('#bIpcaSelic').onclick = () => { c.indices = [{indice: 'IPCA', desde: ''}]; c.jurosTipo = 'selic-correcao'; salvar(); render(); };
   document.querySelectorAll('[data-ri]').forEach((el) => el.oninput = () => { c.indices[+el.dataset.ri][el.dataset.rk] = el.value; salvar(); });
   document.querySelectorAll('[data-rdel]').forEach((el) => el.onclick = () => { c.indices.splice(+el.dataset.rdel, 1); salvar(); render(); });
   $('#bAddR').onclick = () => { c.indices.push({indice: 'INPC', desde: c.indices.length ? '' : ''}); salvar(); render(); };
@@ -387,41 +484,93 @@ function lista(p, chave, titulo, colunas, vazio) {
   return '<div class="card"><h3>' + titulo + '</h3><div class="scroll"><table class="tbl"><thead><tr>' + colunas.map((c) => '<th' + (c[2] ? ' class="num"' : '') + '>' + c[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
     (p[chave].length ? p[chave].map((x, i) => '<tr>' + colunas.map(([k, , n, t]) => '<td' + (n ? ' class="num"' : '') + '>' +
       (t === 'check' ? '<input type="checkbox" data-l="' + chave + '" data-i="' + i + '" data-k="' + k + '"' + (x[k] !== false ? ' checked' : '') + ' style="width:22px;min-height:22px">' :
-      '<input' + (t === 'date' ? ' type="date"' : '') + (n ? ' inputmode="decimal" style="text-align:right;width:120px"' : '') + ' data-l="' + chave + '" data-i="' + i + '" data-k="' + k + '" value="' + esc(n && x[k] !== '' ? num(x[k]) : x[k]) + '">') + '</td>').join('') +
+      Array.isArray(t) ? '<select data-l="' + chave + '" data-i="' + i + '" data-k="' + k + '">' + t.map(([v, r]) => '<option value="' + v + '"' + ((x[k] || t[0][0]) === v ? ' selected' : '') + '>' + r + '</option>').join('') + '</select>' :
+      '<input' + (t === 'date' ? ' type="date"' : '') + (n ? ' inputmode="decimal" style="text-align:right;width:90px"' : t === 'date' ? '' : ' style="min-width:170px"') + ' data-l="' + chave + '" data-i="' + i + '" data-k="' + k + '" value="' + esc(n && x[k] !== '' ? num(x[k]) : x[k]) + '">') + '</td>').join('') +
       '<td class="num"><button class="btn sm del" data-ldel="' + chave + '" data-i="' + i + '">Remover</button></td></tr>').join('') : '<tr><td colspan="' + (colunas.length + 1) + '" class="vazio">' + vazio + '</td></tr>') +
     '</tbody></table></div>';
 }
+const BASES_HON = {debito: 'Débito atualizado (principal corrigido + juros + multa)', causa: 'Valor da causa (corrigido)', fixo: 'Valor fixo'};
+function honorariosHtml(p) {
+  const H = p.honorarios || [];
+  const inp = (i, k, v, extra) => '<input data-h="' + i + '" data-hk="' + k + '" value="' + esc(v) + '"' + (extra || '') + '>';
+  const din = (i, k, v) => '<input type="date" data-h="' + i + '" data-hk="' + k + '" value="' + esc(v) + '">';
+  const nin = (i, k, v) => inp(i, k, v === '' || v === undefined ? '' : num(v), ' inputmode="decimal" style="text-align:right"');
+  return '<div class="card"><h3>Honorários fixados em decisão</h3>' +
+    (H.length ? H.map((h, i) => '<div class="hon" style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px">' +
+      '<div class="grid">' +
+      campo('Descrição', '<div style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-h="' + i + '" data-hk="ativo"' + (h.ativo !== false ? ' checked' : '') + ' title="Aplicar" style="width:22px;min-height:22px">' + inp(i, 'descricao', h.descricao) + '</div>') +
+      campo('Base de cálculo', '<select data-h="' + i + '" data-hk="base">' + Object.entries(BASES_HON).map(([k, t]) => '<option value="' + k + '"' + ((h.base || 'debito') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>') +
+      (h.base === 'fixo'
+        ? campo('Valor fixo (R$)', nin(i, 'valorFixo', h.valorFixo)) + campo('Corrigir a partir de (opcional)', din(i, 'dataFixo', h.dataFixo), 'Vazio = entra o valor como informado.')
+        : campo('Percentual (%)', nin(i, 'percentual', h.percentual))) +
+      (h.base === 'causa'
+        ? campo('Valor da causa (R$)', nin(i, 'valorCausa', h.valorCausa)) + campo('Data do ajuizamento', din(i, 'dataAjuizamento', h.dataAjuizamento), 'Corrigido pelo índice do critério até a data do cálculo.') +
+          campo('Juros a partir de (opcional)', din(i, 'jurosDesde', h.jurosDesde), 'Mesma modalidade de juros do critério. Vazio = sem juros.')
+        : '') +
+      campo('Evento / fonte', inp(i, 'fonte', h.fonte, ' placeholder="Ex.: Decisão inicial da monitória, evento 4"')) +
+      campo('Devedores (solidários)', inp(i, 'devedores', h.devedores), 'Rubrica única, contada uma vez. Sai como "devidos solidariamente por: …".') +
+      '</div><div class="row" style="margin-top:6px"><button class="btn sm del" data-hdel2="' + i + '">Remover</button></div></div>').join('')
+      : '<p class="vazio">Nenhum honorário fixado em decisão.</p>') +
+    '<div class="row"><button class="btn sm" id="bAddHon">+ Honorários</button>' + ATALHOS_HON.map((a, i) => '<button class="btn sm" data-ath="' + i + '">' + esc(a[0]) + '</button>').join('') + '</div></div>';
+}
+const SITUACOES_523 = [['incluida', 'Incluída'], ['discussao', 'Não incluída — em discussão']];
 function telaEventos(p) {
+  // despesas sempre em ordem de data (sem data por último)
+  p.despesas.sort((a, b) => (a.data || '9').localeCompare(b.data || '9'));
   $('#painel').innerHTML =
     lista(p, 'pagamentos', 'Pagamentos, penhoras convertidas e levantamentos', [['data', 'Data', 0, 'date'], ['valor', 'Valor (R$)', 1], ['descricao', 'Descrição']], 'Nenhum pagamento.') +
     '<p class="hint">Imputação na data do pagamento: juros, depois multa, depois principal, da parcela mais antiga para a mais nova (art. 354 CC).</p><div class="row"><button class="btn sm" data-add="pagamentos">+ Pagamento</button></div></div>' +
-    lista(p, 'despesas', 'Despesas reembolsáveis (custas, diligências)', [['data', 'Data do desembolso', 0, 'date'], ['valor', 'Valor (R$)', 1], ['descricao', 'Descrição']], 'Nenhuma despesa.') +
-    '<p class="hint">Apenas corrigidas desde o desembolso, sem juros.</p><div class="row"><button class="btn sm" data-add="despesas">+ Despesa</button></div></div>' +
-    lista(p, 'acrescimos', 'Acréscimos percentuais', [['ativo', 'Aplicar', 0, 'check'], ['descricao', 'Descrição'], ['percentual', '%', 1], ['fonte', 'Fonte']], 'Nenhum acréscimo.') +
-    '<p class="hint">Incidem sobre o débito (principal corrigido + juros + multa contratual), sem incidirem uns sobre os outros. Inclua só os que a fase do processo autoriza.</p>' +
-    '<div class="row"><button class="btn sm" data-add="acrescimos">+ Acréscimo</button>' + ATALHOS.map((a, i) => '<button class="btn sm" data-at="' + i + '">' + esc(a[0]) + '</button>').join('') + '</div></div>';
+    lista(p, 'despesas', 'Despesas reembolsáveis (custas, diligências)', [['data', 'Data do desembolso', 0, 'date'], ['valor', 'Valor (R$)', 1], ['descricao', 'Descrição'], ['evento', 'Evento/guia']], 'Nenhuma despesa.') +
+    '<p class="hint">Apenas corrigidas desde o desembolso, sem juros. Ordenadas por data.</p><div class="row"><button class="btn sm" data-add="despesas">+ Despesa</button></div></div>' +
+    honorariosHtml(p) +
+    lista(p, 'acrescimos', 'Multa e honorários do art. 523, §1º, CPC', [['ativo', 'Aplicar', 0, 'check'], ['descricao', 'Descrição'], ['percentual', '%', 1], ['executado', 'Executado'], ['desde', 'Fim do prazo', 0, 'date'], ['status', 'Situação', 0, SITUACOES_523], ['motivo', 'Motivo / evento'], ['fonte', 'Fonte']], 'Nenhuma rubrica do art. 523.') +
+    '<p class="hint">Sobre o débito na data do cálculo (principal corrigido + juros + multa contratual). <b>Linhas com a mesma descrição e percentual são uma só rubrica, contada uma vez</b> (obrigação solidária): cada executado responde a partir do fim do próprio prazo para pagamento ou impugnação, e a rubrica entra se o prazo de ao menos um já terminou antes da data do cálculo. "Não incluída — em discussão" não soma; sai na memória como nota, com o motivo.</p>' +
+    '<div class="row"><button class="btn sm" data-add="acrescimos">+ Rubrica</button>' +
+    (pessoasPassivo(p).length ? '<button class="btn sm" id="b523Exec">Multa + honorários do art. 523 para cada executado</button>' : '') + ATALHOS.map((a, i) => '<button class="btn sm" data-at="' + i + '">' + esc(a[0]) + '</button>').join('') + '</div></div>';
 
   document.querySelectorAll('[data-l]').forEach((el) => el.onchange = () => {
     const x = p[el.dataset.l][+el.dataset.i], k = el.dataset.k;
     x[k] = el.type === 'checkbox' ? el.checked : (k === 'valor' || k === 'percentual') ? parseBR(el.value) : el.value;
     if (k === 'valor' || k === 'percentual') el.value = num(x[k]);
     salvar();
+    if (el.dataset.l === 'despesas' && k === 'data') render();
   });
   document.querySelectorAll('[data-ldel]').forEach((el) => el.onclick = () => { p[el.dataset.ldel].splice(+el.dataset.i, 1); salvar(); render(); });
   document.querySelectorAll('[data-add]').forEach((el) => el.onclick = () => {
     const l = el.dataset.add;
-    p[l].push(l === 'acrescimos' ? {id: uid(), ativo: true, descricao: '', percentual: '', fonte: ''} : {id: uid(), data: '', valor: '', descricao: ''});
+    p[l].push(l === 'acrescimos' ? {id: uid(), ativo: true, descricao: '', percentual: '', fonte: '', executado: '', desde: '', status: 'incluida', motivo: ''}
+      : l === 'despesas' ? {id: uid(), data: '', valor: '', descricao: '', evento: ''} : {id: uid(), data: '', valor: '', descricao: ''});
     salvar(); render();
   });
   document.querySelectorAll('[data-at]').forEach((el) => el.onclick = () => {
-    const a = ATALHOS[+el.dataset.at]; p.acrescimos.push({id: uid(), ativo: true, descricao: a[0], percentual: a[1], fonte: a[2]}); salvar(); render();
+    const a = ATALHOS[+el.dataset.at]; p.acrescimos.push({id: uid(), ativo: true, descricao: a[0], percentual: a[1], fonte: a[2], executado: '', desde: '', status: 'incluida', motivo: ''}); salvar(); render();
+  });
+  const b523 = $('#b523Exec');
+  if (b523) b523.onclick = () => {
+    pessoasPassivo(p).forEach((nome) => [ATALHOS[0], ATALHOS[1]].forEach((a) => {
+      if (!p.acrescimos.some((x) => x.descricao === a[0] && (x.executado || '') === nome)) p.acrescimos.push({id: uid(), ativo: true, descricao: a[0], percentual: a[1], fonte: a[2], executado: nome, desde: '', status: 'incluida', motivo: ''});
+    }));
+    salvar(); render();
+  };
+  // honorários fixados em decisão
+  document.querySelectorAll('[data-h]').forEach((el) => el.onchange = () => {
+    const h = p.honorarios[+el.dataset.h], k = el.dataset.hk;
+    h[k] = el.type === 'checkbox' ? el.checked : ['percentual', 'valorCausa', 'valorFixo'].includes(k) ? parseBR(el.value) : el.value;
+    if (['percentual', 'valorCausa', 'valorFixo'].includes(k)) el.value = num(h[k]);
+    salvar();
+    if (k === 'base') render();
+  });
+  document.querySelectorAll('[data-hdel2]').forEach((el) => el.onclick = () => { p.honorarios.splice(+el.dataset.hdel2, 1); salvar(); render(); });
+  $('#bAddHon').onclick = () => { p.honorarios.push(novoHonorario(p)); salvar(); render(); };
+  document.querySelectorAll('[data-ath]').forEach((el) => el.onclick = () => {
+    const a = ATALHOS_HON[+el.dataset.ath]; p.honorarios.push(novoHonorario(p, {descricao: a[0], percentual: a[1], fonte: a[2], base: a[3]})); salvar(); render();
   });
 }
 
 function validar(p) {
   const e = [];
   if (!p.parcelas.some((x) => x.vencimento && Number(x.valor) > 0)) e.push('Cadastre ao menos uma parcela com vencimento e valor.');
-  if (p.criterio.juros === '' || p.criterio.multa === '') e.push('Preencha juros e multa no Critério (use 0 se não houver).');
+  if (((p.criterio.jurosTipo || 'fixo') === 'fixo' && p.criterio.juros === '') || p.criterio.multa === '') e.push('Preencha juros e multa no Critério (use 0 se não houver).');
   if (!p.criterio.fonte) e.push('Informe a fonte do critério (cláusula ou evento).');
   if (!p.criterio.indices.length) e.push('Defina o índice de correção no Critério (ou "Sem correção", se for o caso).');
   return e;
@@ -433,33 +582,57 @@ function telaCalculo(p) {
     '<div class="card noprint"><div class="row" style="margin-top:0">' +
     campo('Data do cálculo', '<input type="date" id="dCalc" value="' + hoje() + '">') +
     '<button class="btn pri" id="bCalc" style="align-self:flex-end">Calcular</button></div>' +
-    (erros.length ? '<div class="aviso">' + erros.map(esc).join('<br>') + '</div>' : '') + '</div>' +
+    (erros.length ? '<div class="aviso">' + erros.map(esc).join('<br>') + '</div>' : '') +
+    '<div style="margin-top:12px">' + campo('Observações finais (impressas no fim da memória)', '<textarea id="obsFinais">' + esc(p.obsFinais || '') + '</textarea>') + '</div></div>' +
     '<div id="saida"></div>';
+  $('#obsFinais').oninput = () => { p.obsFinais = $('#obsFinais').value; salvar(); };
+  $('#obsFinais').onchange = () => { if (!erros.length) calcular(p); };
   $('#bCalc').disabled = !!erros.length;
   $('#bCalc').onclick = () => calcular(p);
   if (!erros.length) calcular(p);
 }
 
-const CAMPOS_SNAP = ['numero', 'partes', 'origem', 'criterio', 'parcelas', 'pagamentos', 'despesas', 'acrescimos'];
+const CAMPOS_SNAP = ['numero', 'partes', 'ativo', 'passivo', 'origem', 'criterio', 'parcelas', 'pagamentos', 'despesas', 'honorarios', 'acrescimos', 'obsFinais'];
 function snapshot(p) { const o = {}; CAMPOS_SNAP.forEach((k) => (o[k] = p[k])); return JSON.parse(JSON.stringify(o)); }
 function indicesUsados(p, r) {
   const o = {};
   const add = (x) => { (o[x.indice] = o[x.indice] || {})[x.m] = x.v; };
   r.linhas.forEach((l) => l.mesesIndice.forEach(add));
-  const regras = critParaCalc(p).criterio.indices;
-  (p.despesas || []).filter((d) => d.data && d.data <= r.dataCalculo).forEach((d) => Calc.fator(d.data, r.dataCalculo, regras, indices).meses.forEach(add));
+  // taxas dos juros pela Selic: guarda a série de onde cada mês veio, para reimprimir igual
+  (r.jurosMeses || []).forEach((x) => {
+    if (x.origem === 'TLEGAL') add({indice: 'TLEGAL', m: x.m, v: x.taxa});
+    else {
+      add({indice: 'SELIC', m: x.m, v: x.selic});
+      if (x.ipca !== undefined) add({indice: 'IPCA', m: x.m, v: x.ipca}); // regra antiga
+      else if (x.indice && x.indice !== 'NENHUM') add({indice: x.indice, m: x.m, v: x.vIndice});
+    }
+  });
+  (r.despesas || []).forEach((d) => (d.mesesIndice || []).forEach(add));
+  (r.honorarios || []).forEach((h) => (h.mesesIndice || []).forEach(add));
   return o;
 }
 function mudancas(p, h) {
   if (!h || !h.snap) return [];
-  const nomes = {criterio: 'critério', parcelas: 'parcelas', pagamentos: 'pagamentos', despesas: 'despesas', acrescimos: 'acréscimos'};
+  const nomes = {criterio: 'critério', parcelas: 'parcelas', pagamentos: 'pagamentos', despesas: 'despesas', honorarios: 'honorários', acrescimos: 'rubricas do art. 523'};
   const norm = (v) => JSON.stringify(Array.isArray(v) ? v.map(({id, ...x}) => x) : v);
   return Object.keys(nomes).filter((k) => norm(p[k] || []) !== norm(h.snap[k] || [])).map((k) => nomes[k]);
 }
 
 function critParaCalc(p) {
   const c = p.criterio;
-  return {...p, criterio: {indices: c.indices.map((r) => ({indice: r.indice, desde: r.desde || ''})), juros: parseBR(c.juros), multa: parseBR(c.multa)}};
+  const tipo = TIPOS_JUROS[c.jurosTipo] ? c.jurosTipo : 'fixo';
+  return {...p, honorarios: p.honorarios || [], criterio: {versao: c.versao, indices: c.indices.map((r) => ({indice: r.indice, desde: r.desde || ''})), jurosTipo: tipo,
+    jurosNegativo: c.jurosNegativo === 'manter' ? 'manter' : 'zerar', juros: tipo === 'fixo' ? parseBR(c.juros) : 0, multa: parseBR(c.multa)}};
+}
+// Avisos só de tela (nunca na memória): os do motor + conferências do critério.
+function avisosTela(p, r) {
+  const a = [...r.avisos];
+  const c = p.criterio;
+  if (parseBR(c.multa) > 0 && !String(c.multaDemonstracao || '').trim()) a.push('Multa contratual de ' + num(parseBR(c.multa)) + '% sem a demonstração de que está no título e sem duplicidade (Critério).');
+  if (c.jurosTipo === 'selic') a.push('Este processo usa a regra antiga de juros (Selic − IPCA / Taxa Legal). Escolha uma modalidade nova no Critério.');
+  (p.honorarios || []).filter((h) => h.ativo !== false && h.base === 'causa' && (!h.valorCausa || !h.dataAjuizamento)).forEach((h) => a.push('"' + (h.descricao || 'Honorários') + '": informe valor da causa e data do ajuizamento.'));
+  (p.acrescimos || []).filter((x) => x.ativo !== false && x.status === 'discussao' && !String(x.motivo || '').trim()).forEach((x) => a.push('"' + (x.descricao || 'Rubrica') + '"' + (x.executado ? ' (' + x.executado + ')' : '') + ' em discussão sem motivo/evento informado.'));
+  return a;
 }
 
 function calcular(p) {
@@ -468,12 +641,13 @@ function calcular(p) {
   ultimoRes = r;
   const t = r.totais;
   const ultimo = p.historico[p.historico.length - 1];
-  const partes = [['Principal corrigido', t.principal, 'var(--ink)'], ['Juros', t.juros, 'var(--acc)'], ['Multa contratual', t.multa, '#c98a1b'], ['Despesas', t.despesas, '#7a6fb0'], ['Acréscimos', t.acrescimos, '#b4532a']].filter((x) => x[1] > 0);
+  const partes = [['Principal corrigido', t.principal, 'var(--ink)'], ['Juros', t.juros, 'var(--acc)'], ['Multa contratual', t.multa, '#c98a1b'], ['Despesas', t.despesas, '#7a6fb0'], ['Honorários fixados em decisão', t.honorarios || 0, '#3d7a8a'], ['Art. 523, §1º', t.acrescimos, '#b4532a']].filter((x) => x[1] > 0);
+  const avTela = avisosTela(p, r);
   const totalBar = partes.reduce((s, x) => s + x[1], 0) || 1;
   const dif = (ref, lbl) => { if (!ref || !(Number(ref.valor) > 0)) return ''; const d = t.total - Number(ref.valor); return '<li><span>' + lbl + ' (' + dBR(ref.data) + ')</span><span>' + brl(ref.valor) + '</span></li><li><span>Diferença</span><span class="dif ' + (Math.abs(d) < 0.005 ? '' : d > 0 ? 'down' : 'up') + '">' + (d > 0.005 ? '+' : '') + brl(d) + '</span></li>'; };
 
   $('#saida').innerHTML =
-    (r.avisos.length ? '<div class="aviso">' + r.avisos.map(esc).join('<br>') + '</div>' : '') +
+    (avTela.length ? '<div class="aviso noprint"><b>Confira antes de imprimir:</b><br>' + avTela.map(esc).join('<br>') + '</div>' : '') +
     '<div class="res noprint"><div class="card"><div class="hint" style="margin:0">Total atualizado em ' + dBR(data) + '</div><div class="big">' + brl(t.total) + '</div>' +
     '<div class="bar">' + partes.map((x) => '<i style="width:' + (x[1] / totalBar * 100) + '%;background:' + x[2] + '"></i>').join('') + '</div>' +
     '<div class="leg">' + partes.map((x) => '<span><b style="background:' + x[2] + '"></b>' + x[0] + '</span>').join('') + '</div>' +
@@ -528,10 +702,11 @@ function prevYm(m) { let [y, mo] = m.split('-').map(Number); mo--; if (!mo) { mo
 
 function memoria(p, r, opt) {
   opt = opt || {};
-  const t = r.totais, c = p.criterio;
+  const t = r.totais, c = p.criterio || {}, modoJ = r.jurosTipo || 'fixo', selic = modoJ !== 'fixo';
   const meses = new Map();
   r.linhas.forEach((l) => l.mesesIndice.forEach((x) => meses.set(x.m, x)));
-  r.despesas.forEach((d) => Calc.fator(d.data, r.dataCalculo, critParaCalc(p).criterio.indices, opt.idx || indices).meses.forEach((x) => meses.set(x.m, x)));
+  (r.despesas || []).forEach((d) => (d.mesesIndice || []).forEach((x) => meses.set(x.m, x)));
+  (r.honorarios || []).forEach((h) => (h.mesesIndice || []).forEach((x) => meses.set(x.m, x)));
   const mesesOrd = [...meses.values()].sort((a, b) => a.m.localeCompare(b.m));
   const ultimoMes = mesesOrd.length ? Calc.fmtYm(mesesOrd[mesesOrd.length - 1].m) : '';
   // períodos efetivamente aplicados, por índice (ex.: INPC 05/2017 a 08/2024; IPCA 09/2024 a 10/2026)
@@ -540,38 +715,90 @@ function memoria(p, r, opt) {
   const periodos = blocos.map((b) => (INDS[b.i] || b.i) + ' de ' + Calc.fmtYm(b.ini) + ' a ' + Calc.fmtYm(b.fim)).join('; ');
   const sald = r.imputacoes.length;
   const linhaRes = (rot, v, neg) => '<div><span>' + rot + '</span><span>' + (neg ? '−' : '') + 'R$ ' + num(v) + '</span></div>';
+  const fonte = (s) => (String(s || '').trim() ? ' <i>Fonte: ' + esc(s) + '.</i>' : '');
+  const negTxt = r.jurosNegativo === 'manter' ? 'mantida quando negativa' : 'zerada quando negativa';
+  const descJuros = {
+    fixo: num(r.taxaJuros) + '% ao mês, simples, pro rata die (dias/30), desde cada vencimento, sobre o principal corrigido.',
+    'selic-correcao': 'Selic deduzida a atualização monetária: taxa de cada mês = (1 + Selic do mês) ÷ (1 + índice da correção monetária do mesmo mês) − 1, ' + negTxt + '. Desde cada vencimento, sobre o principal corrigido; juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
+    'taxa-legal': 'Taxa legal do art. 406 do CC: desde 08/2024, a Taxa Legal divulgada pelo Banco Central (Res. CMN 5.171/2024); nos meses anteriores, sem taxa oficial, (1 + Selic do mês) ÷ (1 + índice da correção do mesmo mês) − 1, ' + negTxt + '. Desde cada vencimento, sobre o principal corrigido; juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
+    selic: 'Selic deduzido o IPCA (taxa legal do art. 406, §§ 1º e 3º, do CC), desde cada vencimento, sobre o principal corrigido. Taxa de cada mês: desde 08/2024, a Taxa Legal divulgada pelo Banco Central (Res. CMN 5.171/2024); nos meses anteriores, a Selic do mês deduzido o IPCA do mesmo mês, pela fórmula (1 + Selic) ÷ (1 + IPCA) − 1, e zero quando negativa. Juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
+  }[modoJ];
+  const origemJ = (g) => g.origem === 'TLEGAL' ? 'Taxa Legal'
+    : g.ipca !== undefined ? 'Selic ' + num(g.selic) + ' − IPCA ' + num(g.ipca)
+    : g.indice === 'NENHUM' ? 'Selic ' + num(g.selic) + ' (sem correção)'
+    : 'Selic ' + num(g.selic) + ' − ' + (INDS[g.indice] || g.indice) + ' ' + num(g.vIndice) + (g.bruta < 0 && r.jurosNegativo !== 'manter' ? ' (neg.)' : '');
+  const docParcela = (l) => l.doc || l.descricao || 'Parcela venc. ' + Calc.fmtYm(l.vencimento.slice(0, 7));
+
+  // honorários fixados em decisão
+  const hon = r.honorarios || [];
+  const baseHon = (h) => h.tipoBase === 'causa'
+    ? 'Valor da causa R$ ' + num(h.valorCausa) + ' (ajuizamento ' + dBR(h.dataAjuizamento) + ') × fator ' + num(h.fator, 6) + ' = R$ ' + num(h.corrigido) + (h.juros ? ' + juros desde ' + dBR(h.jurosDesde) + ' (' + num(h.taxaJuros, 4) + '%) R$ ' + num(h.juros) : '')
+    : h.tipoBase === 'fixo' ? 'Valor fixo R$ ' + num(h.valorFixo) + (h.dataFixo ? ', corrigido desde ' + dBR(h.dataFixo) + ' (fator ' + num(h.fator, 6) + ')' : '')
+    : 'Débito atualizado em ' + dBR(r.dataCalculo);
+  // art. 523 (e acréscimos antigos)
+  const acres = r.acrescimos || [], excl = r.acrescimosExcluidos || [];
+  const tem523 = acres.some((a) => eh523(a.descricao) || eh523(a.fonte));
+  const SIT = {responde: 'Responde', 'prazo-aberto': 'Prazo em curso', discussao: 'Não incluída — em discussão'};
+  const notas523 = [];
+  [...acres, ...excl].forEach((g) => (g.executados || []).forEach((e) => {
+    const quem = e.executado ? ' em relação a ' + esc(e.executado) : '';
+    if (e.situacao === 'discussao') notas523.push(esc(g.descricao) + quem + ': não incluída — em discussão' + (e.motivo ? ' (' + esc(e.motivo) + ')' : '') + '.');
+    else if (e.situacao === 'prazo-aberto') notas523.push(esc(g.descricao) + quem + ': o prazo para pagamento ou impugnação termina em ' + dBR(e.desde) + '; não incluída nesta data.');
+  }));
+  const temExec = acres.some((a) => (a.executados || []).some((e) => e.executado || e.desde));
 
   return '<div id="memoria">' +
-    '<div class="mc-head"><div><h2>Memória de cálculo</h2><div class="proc"><b>Processo ' + esc(p.numero || '—') + '</b>' + (p.partes ? ' · ' + esc(p.partes) : '') + '</div><div style="font-size:12px;color:#4a5260">' + esc(ORIGENS[p.origem] || '') + '</div></div>' +
+    '<div class="mc-head"><div><h2>Memória de cálculo</h2><div class="proc"><b>Processo ' + esc(p.numero || '—') + '</b></div>' +
+    (typeof p.ativo === 'string' || typeof p.passivo === 'string'
+      ? (() => { const [rA, rP] = rotPolos(p.origem); return (p.ativo ? '<div style="font-size:13px">' + rA + ': ' + esc(p.ativo) + '</div>' : '') + (p.passivo ? '<div style="font-size:13px">' + rP + ': ' + esc(p.passivo) + '</div>' : ''); })()
+      : (p.partes ? '<div style="font-size:13px">' + esc(p.partes) + '</div>' : '')) +
+    '<div style="font-size:12px;color:#4a5260">' + esc(ORIGENS[p.origem] || '') + '</div></div>' +
     '<div class="meta">Débito atualizado até<b>' + dBR(r.dataCalculo) + '</b></div></div>' +
 
     '<div class="mc-top"><dl class="mc-crit">' +
     '<dt>Fonte</dt><dd>' + esc(c.fonte) + '</dd>' +
-    '<dt>Correção</dt><dd>' + esc(descRegras(r.regras)) + '. Variação mensal acumulada, do mês do vencimento ao mês anterior à data-base' + (ultimoMes ? ' (último índice aplicado: ' + ultimoMes + ')' : '') + '. Índices do Banco Central do Brasil (SGS).</dd>' +
-    '<dt>Juros de mora</dt><dd>' + num(r.taxaJuros) + '% ao mês, simples, pro rata die (dias/30), desde cada vencimento, sobre o principal corrigido.</dd>' +
-    '<dt>Multa</dt><dd>' + num(r.taxaMulta) + '% sobre o principal corrigido.</dd>' +
-    (r.acrescimos.length ? '<dt>Acréscimos</dt><dd>Sobre o débito (principal corrigido + juros + multa), sem incidência recíproca.</dd>' : '') +
+    '<dt>Correção</dt><dd>' + esc(descRegras(r.regras)) + '. Variação mensal acumulada, do mês do vencimento ao mês anterior à data-base' + (ultimoMes ? ' (último índice aplicado: ' + ultimoMes + ')' : '') + '. Índices do Banco Central do Brasil (SGS).' + fonte(c.fonteCorrecao) + '</dd>' +
+    '<dt>Juros de mora</dt><dd>' + descJuros + fonte(c.fonteJuros) + '</dd>' +
+    '<dt>Multa</dt><dd>' + (r.taxaMulta ? num(r.taxaMulta) + '% sobre o principal corrigido.' : 'Não aplicada.') + (String(c.multaDemonstracao || '').trim() ? ' Inclusão no título e ausência de duplicidade: ' + esc(c.multaDemonstracao.trim()) + (/[.!?]$/.test(c.multaDemonstracao.trim()) ? '' : '.') : '') + fonte(c.fonteMulta) + '</dd>' +
+    (hon.length ? '<dt>Honorários</dt><dd>Fixados em decisão, em rubricas próprias, cada uma contada uma vez (ver tabela).</dd>' : '') +
+    (acres.length ? (tem523 ? '<dt>Art. 523, §1º</dt><dd>Multa e honorários sobre o débito na data-base, contados uma vez; cada executado responde após o fim do próprio prazo.</dd>' : '<dt>Acréscimos</dt><dd>Sobre o débito (principal corrigido + juros + multa), sem incidência recíproca.</dd>') : '') +
     (c.obs ? '<dt>Observações</dt><dd>' + esc(c.obs) + '</dd>' : '') +
     '</dl>' +
     '<div class="mc-res">' +
     linhaRes('Valor original', t.valorOriginal) + linhaRes('Principal corrigido', t.principal) + linhaRes('Juros de mora', t.juros) + linhaRes('Multa contratual', t.multa) +
     (t.despesas ? linhaRes('Despesas corrigidas', t.despesas) : '') +
-    r.acrescimos.map((a) => linhaRes(esc(a.descricao) + ' (' + num(a.percentual) + '%)', a.valor)).join('') +
+    hon.map((h) => linhaRes(esc(h.descricao) + (h.percentual !== null && h.percentual !== undefined ? ' (' + num(h.percentual) + '%)' : ''), h.valor)).join('') +
+    acres.map((a) => linhaRes(esc(a.descricao) + ' (' + num(a.percentual) + '%)', a.valor)).join('') +
     (t.credito ? linhaRes('Pagamento excedente', t.credito, true) : '') +
     '<div class="tt"><span>Total devido</span><span>R$ ' + num(t.total) + '</span></div></div></div>' +
 
-    '<h4>Parcelas (' + r.linhas.length + ')</h4><table class="mc-t"><thead><tr><th>Documento</th><th>Vencimento</th><th class="num">Valor original</th>' + (sald ? '<th class="num">Saldo*</th>' : '') + '<th class="num">Fator</th><th class="num">Principal corrigido</th><th class="num">Dias</th><th class="num">Juros</th><th class="num">Multa</th><th class="num">Total</th></tr></thead><tbody>' +
-    r.linhas.map((l) => '<tr><td>' + esc(l.doc || l.descricao || '—') + '</td><td>' + dBR(l.vencimento) + '</td><td class="num">' + num(l.valorOriginal) + '</td>' + (sald ? '<td class="num">' + num(l.saldoNominal) + '</td>' : '') + '<td class="num">' + num(l.fator, 6) + '</td><td class="num">' + num(l.principal) + '</td><td class="num">' + l.dias + '</td><td class="num">' + num(l.juros) + '</td><td class="num">' + num(l.multa) + '</td><td class="num">' + num(l.total) + '</td></tr>').join('') +
-    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + num(t.valorOriginal) + '</td>' + (sald ? '<td></td>' : '') + '<td></td><td class="num">' + num(t.principal) + '</td><td></td><td class="num">' + num(t.juros) + '</td><td class="num">' + num(t.multa) + '</td><td class="num">' + num(t.debito) + '</td></tr></tbody></table>' +
+    '<h4>Parcelas (' + r.linhas.length + ')</h4><table class="mc-t"><thead><tr><th>Documento</th><th>Vencimento</th><th class="num">Valor original</th>' + (sald ? '<th class="num">Saldo*</th>' : '') + '<th class="num">Fator</th><th class="num">Principal corrigido</th><th class="num">Dias</th>' + (selic ? '<th class="num">Juros %</th>' : '') + '<th class="num">Juros</th><th class="num">Multa</th><th class="num">Total</th></tr></thead><tbody>' +
+    r.linhas.map((l) => '<tr><td class="txt">' + esc(docParcela(l)) + '</td><td>' + dBR(l.vencimento) + '</td><td class="num">' + num(l.valorOriginal) + '</td>' + (sald ? '<td class="num">' + num(l.saldoNominal) + '</td>' : '') + '<td class="num">' + num(l.fator, 6) + '</td><td class="num">' + num(l.principal) + '</td><td class="num">' + l.dias + '</td>' + (selic ? '<td class="num">' + num(l.taxaJurosAcum, 4) + '</td>' : '') + '<td class="num">' + num(l.juros) + '</td><td class="num">' + num(l.multa) + '</td><td class="num">' + num(l.total) + '</td></tr>').join('') +
+    '<tr class="tot"><td colspan="2">Total</td><td class="num">' + num(t.valorOriginal) + '</td>' + (sald ? '<td></td>' : '') + '<td></td><td class="num">' + num(t.principal) + '</td><td></td>' + (selic ? '<td></td>' : '') + '<td class="num">' + num(t.juros) + '</td><td class="num">' + num(t.multa) + '</td><td class="num">' + num(t.debito) + '</td></tr></tbody></table>' +
     (periodos ? '<p class="nota">Fator: ' + esc(periodos) + ', a partir do mês de vencimento de cada parcela.' + (sald ? ' *Saldo do principal após os pagamentos, em valores da data de vencimento.' : '') + '</p>' : '') +
 
     (sald ? '<h4>Pagamentos e imputação (art. 354 do CC)</h4><table class="mc-t"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th class="num">Em juros</th><th class="num">Em multa</th><th class="num">No principal</th><th class="num">Excedente</th></tr></thead><tbody>' + r.imputacoes.map((x) => '<tr><td>' + dBR(x.data) + '</td><td class="txt">' + esc(x.descricao) + '</td><td class="num">' + num(x.valor) + '</td><td class="num">' + num(x.juros) + '</td><td class="num">' + num(x.multa) + '</td><td class="num">' + num(x.principal) + '</td><td class="num">' + num(x.sobra) + '</td></tr>').join('') + '</tbody></table>' : '') +
-    (r.despesas.length ? '<h4>Despesas reembolsáveis (somente correção)</h4><table class="mc-t"><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th class="num">Fator</th><th class="num">Corrigido</th></tr></thead><tbody>' + r.despesas.map((d) => '<tr><td>' + dBR(d.data) + '</td><td class="txt">' + esc(d.descricao) + '</td><td class="num">' + num(d.valor) + '</td><td class="num">' + num(d.fator, 6) + '</td><td class="num">' + num(d.corrigido) + '</td></tr>').join('') + '</tbody></table>' : '') +
-    (r.acrescimos.length ? '<h4>Acréscimos sobre o débito de R$ ' + num(t.debito) + '</h4><table class="mc-t"><thead><tr><th>Descrição</th><th>Fonte</th><th class="num">%</th><th class="num">Valor</th></tr></thead><tbody>' + r.acrescimos.map((a) => '<tr><td class="txt">' + esc(a.descricao) + '</td><td class="txt">' + esc(a.fonte) + '</td><td class="num">' + num(a.percentual) + '</td><td class="num">' + num(a.valor) + '</td></tr>').join('') + '</tbody></table>' : '') +
-    (r.avisos.length ? '<p class="nota" style="margin-top:12px"><b>Observação:</b> ' + r.avisos.map(esc).join(' ') + '</p>' : '') +
+    (r.despesas.length ? '<h4>Despesas processuais adiantadas (somente correção)</h4><table class="mc-t"><thead><tr><th>Data</th><th>Descrição</th><th>Evento/guia</th><th class="num">Valor</th><th class="num">Fator</th><th class="num">Corrigido</th></tr></thead><tbody>' + r.despesas.map((d) => '<tr><td>' + dBR(d.data) + '</td><td class="txt">' + esc(d.descricao) + '</td><td class="txt">' + esc(d.evento || '—') + '</td><td class="num">' + num(d.valor) + '</td><td class="num">' + num(d.fator, 6) + '</td><td class="num">' + num(d.corrigido) + '</td></tr>').join('') +
+      '<tr class="tot"><td colspan="5">Total</td><td class="num">' + num(t.despesas) + '</td></tr></tbody></table>' : '') +
+    (hon.length ? '<h4>Honorários fixados em decisão</h4><table class="mc-t"><thead><tr><th>Descrição</th><th>Evento/fonte</th><th>Base de cálculo</th><th class="num">Base</th><th class="num">%</th><th class="num">Valor</th></tr></thead><tbody>' +
+      hon.map((h) => '<tr><td class="txt">' + esc(h.descricao) + '</td><td class="txt">' + esc(h.fonte || '—') + '</td><td class="txt">' + esc(baseHon(h)) + '</td><td class="num">' + num(h.base) + '</td><td class="num">' + (h.percentual !== null && h.percentual !== undefined ? num(h.percentual) : '—') + '</td><td class="num">' + num(h.valor) + '</td></tr>').join('') + '</tbody></table>' +
+      hon.filter((h) => String(h.devedores || '').trim()).map((h) => '<p class="nota">' + esc(h.descricao) + ': devidos solidariamente por ' + esc(h.devedores) + ' (rubrica única).</p>').join('') : '') +
+    (acres.length ? '<h4>' + (tem523 ? 'Multa e honorários do art. 523, §1º, do CPC' : 'Acréscimos') + ' sobre o débito de R$ ' + num(t.debito) + ' (em ' + dBR(r.dataCalculo) + ')</h4><table class="mc-t"><thead><tr><th>Rubrica</th>' + (temExec ? '<th>Executado</th><th>Fim do prazo</th><th>Situação</th>' : '') + '<th>Fonte</th><th class="num">%</th><th class="num">Valor</th></tr></thead><tbody>' +
+      acres.map((a) => {
+        const ex = temExec && (a.executados || []).length ? a.executados : [null];
+        return ex.map((e, i) => '<tr><td class="txt">' + (i ? '' : esc(a.descricao)) + '</td>' + (temExec ? '<td class="txt">' + esc(e && e.executado || '—') + '</td><td>' + (e && e.desde ? dBR(e.desde) : '—') + '</td><td class="txt">' + (e ? SIT[e.situacao] || '' : '') + '</td>' : '') +
+          '<td class="txt">' + (i ? '' : esc(a.fonte)) + '</td><td class="num">' + (i ? '' : num(a.percentual)) + '</td><td class="num">' + (i ? '' : num(a.valor)) + '</td></tr>').join('');
+      }).join('') + '</tbody></table>' +
+      (tem523 && temExec ? '<p class="nota">Rubricas do art. 523, §1º, do CPC: obrigação solidária, cada rubrica contada uma vez no total; cada executado responde a partir do fim do respectivo prazo para pagamento ou impugnação. Base: débito na data do cálculo, já deduzidos os pagamentos.</p>' : '') : '') +
+    (notas523.length ? notas523.map((n) => '<p class="nota">' + n + '</p>').join('') : '') +
+    ((r.observacoes || []).length ? '<p class="nota" style="margin-top:12px"><b>Observação:</b> ' + r.observacoes.map(esc).join(' ') + '</p>' : '') +
 
     (mesesOrd.length ? '<h4>Índices aplicados (variação mensal, %)</h4><table class="mc-t idx"><thead><tr>' + [0, 1, 2].map((i) => '<th' + (i ? ' class="sep"' : '') + '>Mês</th><th>Índice</th><th class="num">%</th>').join('') + '</tr></thead><tbody>' +
       chunk(mesesOrd, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td' + (i ? ' class="sep"' : '') + '>' + Calc.fmtYm(g[i].m) + '</td><td>' + (INDS[g[i].indice] || g[i].indice) + '</td><td class="num">' + num(g[i].v) + '</td>' : '<td' + (i ? ' class="sep"' : '') + '></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' : '') +
+    (selic && r.jurosMeses.length ? '<h4>Taxas de juros aplicadas (% ao mês)</h4><table class="mc-t idx"><thead><tr>' + [0, 1, 2].map((i) => '<th' + (i ? ' class="sep"' : '') + '>Mês</th><th>Origem</th><th class="num">%</th>').join('') + '</tr></thead><tbody>' +
+      chunk(r.jurosMeses, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td' + (i ? ' class="sep"' : '') + '>' + Calc.fmtYm(g[i].m) + '</td><td>' + origemJ(g[i]) + '</td><td class="num">' + num(g[i].taxa, 4) + '</td>' : '<td' + (i ? ' class="sep"' : '') + '></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' +
+      '<p class="nota">"Juros %" na tabela de parcelas é a soma das taxas mensais do vencimento à data-base, com os meses incompletos pro rata die. Fontes: BCB/SGS 4390 (Selic mensal)' + (modoJ === 'taxa-legal' || modoJ === 'selic' ? ', 29543 (Taxa Legal)' : '') + ' e os índices de correção da tabela acima.</p>' : '') +
+    (String(p.obsFinais || '').trim() ? '<h4>Observações finais</h4><p style="white-space:pre-wrap">' + esc(p.obsFinais) + '</p>' : '') +
     '<p class="nota" style="margin-top:14px">Cálculo feito desde a origem, parcela a parcela, sem juros sobre juros, multa ou honorários. Elaborado em ' + dBR(opt.elaborado || hoje()) + '.</p>' +
     '</div>';
 }
@@ -583,7 +810,134 @@ function ligarCampos(p) {
   });
 }
 
-function criar() { const p = novoProcesso(); db.processos.push(p); atual = p.id; aba = 'processo'; salvar(); render(); }
+function criar() { const p = novoProcesso(); db.processos.push(p); atual = p.id; aba = 'processo'; tela = null; salvar(); render(); }
+
+// ---------- intimações (DJEN) ----------
+function atualizarBadge() {
+  const n = db.djen.itens.filter((x) => !x.lida).length, b = $('#intBadge');
+  b.hidden = !n; b.textContent = n;
+}
+const temExtracao = () => typeof Djen !== 'undefined' && typeof Djen.prazo === 'function';
+function sugestoesHtml(it) {
+  if (!temExtracao() || it.lida) return '';
+  const p = db.processos.find((x) => soDig(x.numero) === it.processo);
+  let h = '';
+  const pz = it.prazoTratado ? null : Djen.prazo(it);
+  if (pz) {
+    // data final sugerida: só quando o prazo é da própria parte (o da parte contrária conta da intimação dela)
+    const vc = !pz.contraria && temPrazos() ? Prazos.vencimento({disponibilizacao: it.data, dias: pz.dias, corridos: pz.uteis === false, extras: extrasFeriados()}) : null;
+    h += '<div class="sug"><div><b>Prazo sugerido:</b> ' + esc(pz.descricao) + ' — <b>' + pz.dias + (pz.uteis === false ? ' dias corridos' : ' dias úteis') + '</b>' +
+      (vc ? ' · <b>vence em ' + dBR(vc.vencimento) + '</b>' : ' · intimação disponibilizada em ' + dBR(it.data)) +
+      (pz.incerto ? ' <span class="pz prox">(confira no texto: pode não ser prazo seu)</span>' : '') + '</div>' +
+      (vc ? '<div class="hint" style="margin-top:4px">' + esc(vc.explicacao) + ' Feriados considerados: nacionais + os da sua lista (tela Intimações).</div>' : '') +
+      (pz.contraria ? '<div class="hint" style="margin-top:4px">Prazo da parte contrária: conta da intimação dela, não desta publicação. Informe a data se quiser acompanhar.</div>' : '') +
+      (p ? '<div class="row" style="margin-top:6px"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Data final <input type="date" data-pzdata="' + esc(it.id) + '" value="' + (vc ? vc.vencimento : '') + '" style="width:170px"></label>' +
+        '<button class="btn sm pri" data-pzapl="' + esc(it.id) + '">Aplicar prazo</button><button class="btn sm" data-pzign="' + esc(it.id) + '">Ignorar</button></div>'
+        : '<div class="hint">Cadastre o processo para aplicar o prazo.</div>') + '</div>';
+  }
+  const sit = it.sitTratada ? null : Djen.situacao(it);
+  if (sit && p && p.fase !== sit) {
+    h += '<div class="sug"><b>Situação sugerida:</b> ' + esc(sit) + ' <span class="hint">(atual: ' + esc(p.fase || '—') + ')</span>' +
+      '<div class="row" style="margin-top:6px"><button class="btn sm pri" data-sitapl="' + esc(it.id) + '">Aplicar situação</button><button class="btn sm" data-sitign="' + esc(it.id) + '">Ignorar</button></div></div>';
+  }
+  return h;
+}
+function cadastrarDoDjen(numero) {
+  const its = db.djen.itens.filter((x) => x.processo === numero);
+  if (!its.length || db.processos.some((x) => soDig(x.numero) === numero)) return null;
+  const p = novoProcesso();
+  if (temExtracao()) {
+    const d = Djen.dadosCadastro(its);
+    p.numero = d.numero; p.ativo = d.ativo; p.passivo = d.passivo; p.origem = d.origem; syncPartes(p);
+    p.anotacoes = [d.orgao && 'Órgão: ' + d.orgao, d.classe && 'Classe: ' + d.classe, 'Cadastrado a partir do DJEN em ' + dBR(hoje()) + '.'].filter(Boolean).join('\n');
+    p.criadoDjen = true;
+  } else p.numero = its[0].mascara;
+  db.processos.push(p);
+  return p;
+}
+function itemIntimHtml(it) {
+  const resumo = it.texto.replace(/\s+/g, ' ').slice(0, 180);
+  return '<div class="int-i' + (it.lida ? '' : ' nova') + '">' +
+    '<div class="meta"><b>' + dBR(it.data) + '</b> · ' + esc(it.tipo) + (it.documento ? ' · ' + esc(it.documento) : '') + ' · ' + esc(it.tribunal) + (it.orgao ? ' · ' + esc(it.orgao) : '') + (it.lida ? '' : ' · <span class="pz prox">nova</span>') + '</div>' +
+    sugestoesHtml(it) +
+    '<details><summary>' + esc(resumo) + (it.texto.length > 180 ? '…' : '') + '</summary><div class="txt">' + esc(it.texto) + '</div></details>' +
+    '<div class="row" style="margin-top:6px"><button class="btn sm" data-lida="' + esc(it.id) + '">' + (it.lida ? 'Marcar como não lida' : 'Marcar como lida') + '</button>' +
+    (it.link ? '<a class="btn sm" href="' + esc(it.link) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:inline-flex;align-items:center">Abrir no DJEN</a>' : '') + '</div></div>';
+}
+function grupoIntimHtml(numero, itens, dentro) {
+  const p = db.processos.find((x) => soDig(x.numero) === numero);
+  return '<div class="int-g"><div class="cab"><span><b>' + esc(itens[0].mascara) + '</b> ' + (p ? '<span class="hint">' + esc(p.partes || '') + (p.fase ? ' · ' + esc(p.fase) : '') + '</span>' : '<span class="hint">Não cadastrado na ferramenta</span>') + '</span>' +
+    (dentro ? '' : p ? '<button class="btn sm" data-abrir="' + esc(p.id) + '">Abrir processo</button>' : '<button class="btn sm pri" data-cad="' + esc(itens[0].mascara) + '">Cadastrar processo</button>') + '</div>' +
+    itens.map(itemIntimHtml).join('') + '</div>';
+}
+function agrupar(itens) {
+  const g = new Map();
+  itens.forEach((x) => { if (!g.has(x.processo)) g.set(x.processo, []); g.get(x.processo).push(x); });
+  return [...g.entries()];
+}
+function telaIntimacoes() {
+  const d = db.djen;
+  const novas = d.itens.filter((x) => !x.lida), lidas = d.itens.filter((x) => x.lida);
+  const gNovas = agrupar(novas);
+  // processos cadastrados primeiro, depois os não cadastrados
+  const cad = new Set(db.processos.map((p) => soDig(p.numero)));
+  gNovas.sort((a, b) => (cad.has(b[0]) - cad.has(a[0])) || b[1][0].data.localeCompare(a[1][0].data));
+  $('#main').innerHTML =
+    '<div class="titulo"><h2>Intimações</h2></div>' +
+    '<div class="card"><div class="int-cfg">' +
+    campo('Número da OAB', '<input id="djOab" inputmode="numeric" value="' + esc(d.oab) + '" placeholder="Ex.: 012345">') +
+    campo('UF', '<select id="djUf">' + UFS.map((u) => '<option' + (u === d.uf ? ' selected' : '') + '>' + u + '</option>').join('') + '</select>') +
+    '<button class="btn pri" id="bBuscarDjen">Buscar no DJEN</button></div>' +
+    '<p class="hint" id="djMsg">' + (d.ultimaBusca ? 'Última busca: ' + dBR(d.ultimaBusca) + '.' : 'A primeira busca traz as publicações dos últimos 60 dias.') + '</p>' +
+    '<p class="hint">Consulta o Diário de Justiça Eletrônico Nacional (CNJ) direto deste navegador: só o número da OAB vai para o CNJ, e as intimações ficam guardadas aqui, como os processos. É um alerta: confira prazos e intimações no eproc.</p>' +
+    (() => { const ex = temPrazos() ? Prazos.lerExtras(db.feriadosExtras) : {erros: []};
+      return '<details style="margin-top:10px"' + (ex.erros.length ? ' open' : '') + '><summary style="cursor:pointer;font-weight:600">Feriados e suspensões usados na contagem dos prazos</summary>' +
+        '<p class="hint">Contagem em dias úteis a partir da disponibilização no DJEN: considera-se publicada no 1º dia útil seguinte e o prazo começa no 1º dia útil após a publicação. Já incluídos: sábados, domingos, feriados nacionais (inclusive Sexta-feira Santa) e a suspensão de 20/12 a 20/01 (art. 220 CPC).</p>' +
+        '<p class="hint"><b>Inclua abaixo</b> os feriados forenses do TJSC e da comarca, pontos facultativos com fechamento do fórum (Carnaval, Corpus Christi, 8/12…) e indisponibilidades do sistema. Um por linha: <code>08/12/2026 - Dia da Justiça</code> ou <code>15/02/2027 a 17/02/2027 Carnaval</code>. Na dúvida, não inclua: faltando um feriado, a data sugerida sai antes da real, nunca depois.</p>' +
+        '<label class="f"><textarea id="feriadosExtras" style="min-height:110px">' + esc(db.feriadosExtras) + '</textarea></label>' +
+        (ex.erros.length ? '<p class="pz venc">Linhas não entendidas: ' + ex.erros.map(esc).join('; ') + '</p>' : '') + '</details>'; })() +
+    '</div>' +
+    '<div class="row" style="margin:0 0 10px"><h3 style="margin:0;font-size:18px">Novas (' + novas.length + ')</h3>' +
+    (() => { const n = new Set(d.itens.map((x) => x.processo).filter((x) => x && !cad.has(x))).size; return n ? '<button class="btn sm pri" id="bCadTodos" style="margin-left:auto">Cadastrar todos os não cadastrados (' + n + ')</button>' : ''; })() +
+    (novas.length ? '<button class="btn sm" id="bTodasLidas"' + (new Set(d.itens.map((x) => x.processo).filter((x) => x && !cad.has(x))).size ? '' : ' style="margin-left:auto"') + '>Marcar todas como lidas</button>' : '') + '</div>' +
+    (gNovas.length ? gNovas.map(([n, it]) => grupoIntimHtml(n, it)).join('') : '<p class="vazio">Nenhuma intimação nova.</p>') +
+    (lidas.length ? '<details style="margin-top:18px"><summary style="cursor:pointer;font-weight:600">Já lidas (' + lidas.length + ')</summary><div style="margin-top:10px">' + agrupar(lidas).map(([n, it]) => grupoIntimHtml(n, it)).join('') + '</div></details>' : '');
+  $('#djOab').onchange = () => { d.oab = $('#djOab').value.trim(); salvar(); };
+  $('#djUf').onchange = () => { d.uf = $('#djUf').value; salvar(); };
+  $('#bBuscarDjen').onclick = buscarDjen;
+  const fe = $('#feriadosExtras'); if (fe) fe.onchange = () => { db.feriadosExtras = fe.value; salvar(); render(); const d2 = document.querySelector('#feriadosExtras'); if (d2) d2.closest('details').open = true; };
+  const tl = $('#bTodasLidas'); if (tl) tl.onclick = () => { d.itens.forEach((x) => (x.lida = true)); salvar(); render(); };
+  const ct = $('#bCadTodos'); if (ct) ct.onclick = () => {
+    const nums = [...new Set(d.itens.map((x) => x.processo).filter((x) => x && !cad.has(x)))];
+    if (!confirm('Cadastrar ' + nums.length + ' processo(s) com os dados das intimações (número, partes, origem e órgão)? Revise cada um depois.')) return;
+    const criados = nums.map(cadastrarDoDjen).filter(Boolean);
+    salvar(true); render();
+    $('#djMsg').innerHTML = '<span class="pz ok">' + criados.length + ' processo(s) cadastrado(s). Onde o executado não aparece nas intimações, complete as partes na aba Processo.</span>';
+  };
+}
+function telaIntimProc(p) {
+  const its = intimDe(p);
+  $('#painel').innerHTML = !soDig(p.numero)
+    ? '<p class="vazio">Informe o número do processo na aba Processo para ligar as intimações do DJEN a ele.</p>'
+    : (its.length ? grupoIntimHtml(soDig(p.numero), its, true) : '<p class="vazio">Nenhuma intimação deste processo foi encontrada no DJEN. Use o botão Intimações, no topo, para buscar.</p>');
+}
+async function buscarDjen() {
+  const d = db.djen, msg = $('#djMsg'), bt = $('#bBuscarDjen');
+  d.oab = $('#djOab').value.trim(); d.uf = $('#djUf').value; salvar();
+  if (typeof Djen === 'undefined' || typeof Djen.buscar !== 'function') { msg.innerHTML = '<span class="pz venc">O navegador está com uma versão antiga da página. Recarregue com Ctrl+F5.</span>'; return; }
+  if (!soDig(d.oab)) { msg.innerHTML = '<span class="pz venc">Informe o número da OAB.</span>'; return; }
+  const j = Djen.janela(d.ultimaBusca, hoje());
+  bt.disabled = true; msg.textContent = 'Consultando o DJEN (' + dBR(j.inicio) + ' a ' + dBR(j.fim) + ')…';
+  try {
+    const r = await Djen.buscar({oab: d.oab, uf: d.uf, inicio: j.inicio, fim: j.fim}, {aviso: (t) => (msg.textContent = t)});
+    const m = Djen.mesclar(d.itens, r.itens, hoje());
+    d.itens = m.itens; d.ultimaBusca = hoje(); salvar(true); render();
+    $('#djMsg').innerHTML = '<span class="pz ok">Busca concluída: ' + r.itens.length + ' publicação(ões) de ' + dBR(j.inicio) + ' a ' + dBR(j.fim) + '; ' + m.novos + ' nova(s).</span>';
+  } catch (e) {
+    msg.innerHTML = '<span class="pz venc">' + esc(e.message) + '</span>';
+    bt.disabled = false;
+  }
+}
 
 // ---------- backup ----------
 $('#bExport').onclick = () => {
@@ -600,9 +954,17 @@ $('#fImport').onchange = async (e) => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.processos)) throw new Error('formato');
     const substituir = db.processos.length && confirm('Substituir todos os processos deste navegador pelos do backup?\n\nOK = substituir · Cancelar = juntar (processos com o mesmo id são atualizados)');
-    if (substituir || !db.processos.length) db = d;
-    else { const ids = new Map(db.processos.map((p, i) => [p.id, i])); d.processos.forEach((p) => ids.has(p.id) ? (db.processos[ids.get(p.id)] = p) : db.processos.push(p)); }
-    salvar(); atual = null; render(); checarBackup();
+    if (substituir || !db.processos.length) { db = d; garantirDjen(); }
+    else {
+      const ids = new Map(db.processos.map((p, i) => [p.id, i])); d.processos.forEach((p) => ids.has(p.id) ? (db.processos[ids.get(p.id)] = p) : db.processos.push(p));
+      db.processos.forEach((p) => { migrarPartes(p); migrarV2(p); });
+      if (d.djen && Array.isArray(d.djen.itens)) {
+        const porId = new Map(db.djen.itens.map((x) => [x.id, x])); d.djen.itens.forEach((x) => { if (!porId.has(x.id)) porId.set(x.id, x); });
+        db.djen.itens = [...porId.values()].sort((a, b) => b.data.localeCompare(a.data));
+        if (!db.djen.oab) { db.djen.oab = d.djen.oab || ''; db.djen.uf = d.djen.uf || db.djen.uf; }
+      }
+    }
+    salvar(); atual = null; tela = null; render(); checarBackup();
   } catch (err) { banner('Arquivo de backup inválido.'); }
   e.target.value = '';
 };
@@ -612,15 +974,39 @@ $('#bNovo').onclick = criar;
 $('#busca').oninput = renderLista;
 $('#filtroFase').onchange = renderLista;
 $('#ordem').onchange = renderLista;
-$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; const pp = proc(); aba = pp && pp.historico.length ? 'calculo' : 'processo'; render(); } };
+$('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; tela = null; const pp = proc(); aba = pp && novasDe(pp) ? 'intimacoes' : pp && pp.historico.length ? 'calculo' : 'processo'; render(); } };
+$('#bIntim').onclick = () => { tela = 'intimacoes'; atual = null; render(); window.scrollTo(0, 0); };
 $('#main').addEventListener('click', (e) => {
   const t = e.target.closest('[data-aba]'); if (t) { aba = t.dataset.aba; render(); return; }
+  const l = e.target.closest('[data-lida]');
+  if (l) { const it = db.djen.itens.find((x) => x.id === l.dataset.lida); if (it) { it.lida = !it.lida; salvar(); render(); } return; }
+  const ab = e.target.closest('[data-abrir]');
+  if (ab) { atual = ab.dataset.abrir; tela = null; aba = 'intimacoes'; render(); window.scrollTo(0, 0); return; }
+  const cd = e.target.closest('[data-cad]');
+  if (cd) { const p = cadastrarDoDjen(soDig(cd.dataset.cad)); if (p) { atual = p.id; tela = null; aba = 'processo'; salvar(true); render(); window.scrollTo(0, 0); } return; }
+  const itemPor = (id) => db.djen.itens.find((x) => x.id === id);
+  const procDe = (it) => it && db.processos.find((x) => soDig(x.numero) === it.processo);
+  const pa = e.target.closest('[data-pzapl]');
+  if (pa) {
+    const it = itemPor(pa.dataset.pzapl), p = procDe(it), inp = document.querySelector('[data-pzdata="' + CSS.escape(pa.dataset.pzapl) + '"]');
+    if (!it || !p) return;
+    if (!inp.value) { inp.focus(); inp.setCustomValidity('Informe a data final do prazo.'); inp.reportValidity(); inp.oninput = () => inp.setCustomValidity(''); return; }
+    const pz = Djen.prazo(it);
+    if ((p.prazo || {}).data && p.prazo.data !== inp.value && !confirm('Este processo já tem um prazo em curso:\n' + (p.prazo.descricao || 'Prazo') + ' — ' + dBR(p.prazo.data) + '\n\nSubstituir pelo novo?')) return;
+    p.prazo = {descricao: pz.descricao + ' (' + pz.dias + (pz.uteis ? ' dias úteis' : ' dias') + '; intimação de ' + dBR(it.data) + ')', data: inp.value};
+    it.prazoTratado = true; it.lida = true; salvar(true); render(); return;
+  }
+  const pi = e.target.closest('[data-pzign]'); if (pi) { const it = itemPor(pi.dataset.pzign); if (it) { it.prazoTratado = true; salvar(); render(); } return; }
+  const sa = e.target.closest('[data-sitapl]');
+  if (sa) { const it = itemPor(sa.dataset.sitapl), p = procDe(it); if (it && p) { p.fase = Djen.situacao(it); it.sitTratada = true; salvar(true); render(); } return; }
+  const si = e.target.closest('[data-sitign]'); if (si) { const it = itemPor(si.dataset.sitign); if (it) { it.sitTratada = true; salvar(); render(); } return; }
   if (e.target.id === 'bExcluir' && confirm('Excluir este processo? Não há como desfazer (a não ser por um backup).')) {
     db.processos = db.processos.filter((p) => p.id !== atual); atual = null; salvar(); render(); checarBackup();
   }
 });
 
 carregar();
+garantirDjen();
 render();
 checarBackup();
 carregarIndices().then(() => { if (aba === 'calculo' && proc()) render(); });

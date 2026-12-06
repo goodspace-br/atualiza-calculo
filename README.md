@@ -16,35 +16,61 @@ Ferramenta para atualizar o valor de cobranças em processos judiciais. O cálcu
 | Item | Regra |
 |---|---|
 | Correção monetária | Variação mensal acumulada do índice escolhido (INPC, IPCA ou IGP-M), do mês do vencimento até o mês anterior à data-base. Permite troca de índice por período (ex.: INPC até 08/2024, IPCA a partir de 09/2024). |
-| Juros de mora | Taxa mensal informada, simples, pro rata die (dias/30), desde o vencimento, sobre o principal corrigido. |
+| Juros de mora | Taxa mensal informada, simples, pro rata die (dias/30), desde o vencimento, sobre o principal corrigido. Ou **Selic deduzida a correção monetária**: (1 + Selic do mês) ÷ (1 + índice da correção daquele mês) − 1, zerada ou mantida quando negativa. Ou **Taxa Legal oficial** (BCB, art. 406 do CC) desde 08/2024. Soma das taxas mensais, pro rata die; mês sem dado divulgado fica sem juros, com observação. |
+| Honorários fixados em decisão | Rubrica única por decisão (devedores solidários), com base no débito atualizado, no valor da causa corrigido (juros opcionais) ou em valor fixo. |
 | Multa contratual | Percentual sobre o principal corrigido, uma única vez. |
 | Pagamentos | Imputados na data: juros, depois multa, depois principal, da parcela mais antiga para a mais nova (art. 354 do CC). |
 | Despesas | Só correção, desde o desembolso. |
-| Acréscimos (honorários, multa do art. 523 etc.) | Percentual sobre o débito (principal corrigido + juros + multa), sem incidirem uns sobre os outros. |
+| Multa e honorários do art. 523, §1º | Percentual sobre o débito na data do cálculo (principal corrigido + juros + multa), contado uma vez; cada executado responde após o fim do próprio prazo; rubrica em discussão sai só como nota. |
 
 O critério de cada processo (índice, juros, multa) é informado caso a caso, com a fonte: cláusula do contrato ou evento da sentença.
 
 ## Índices
 
-A rotina `.github/workflows/indices.yml` roda todo dia, consulta a API SGS do Banco Central (INPC 188, IPCA 433, IGP-M 189) e atualiza `indices.json`. Também pode ser rodada à mão em **Actions → Atualizar índices → Run workflow**.
+A rotina `.github/workflows/indices.yml` roda todo dia, consulta a API SGS do Banco Central (INPC 188, IPCA 433, IGP-M 189, Selic mensal 4390, Taxa Legal 29543) e atualiza `indices.json`. Também pode ser rodada à mão em **Actions → Atualizar índices → Run workflow**.
 
 Quando o índice do último mês ainda não foi divulgado, a ferramenta avisa e considera esse mês sem variação.
+
+## Intimações (DJEN)
+
+O botão **Intimações**, no topo, consulta o Diário de Justiça Eletrônico Nacional (CNJ) pelo número da OAB, direto do navegador. As intimações aparecem agrupadas por processo, as novas destacadas, e cada processo cadastrado ganha a aba **Intimações**. Processos que ainda não estão na ferramenta podem ser cadastrados a partir da intimação.
+
+Só o número da OAB é enviado ao CNJ; as intimações ficam guardadas no navegador, junto com os processos (e entram no backup). É um alerta: prazos e intimações valem pelo eproc.
+
+### Histórico: DataJud (descartado)
+
+O DataJud foi testado antes e descartado: os dados chegavam com meses de atraso. O script abaixo fica como registro.
+
+A API pública do DataJud (CNJ) não aceita consultas feitas direto do navegador, por isso a verificação de movimentações era um script que roda **no seu computador**:
+
+1. Na ferramenta, clique em **Exportar backup**.
+2. Rode (Python 3, nada a instalar):
+   ```bash
+   python scripts/datajud_novidades.py caminho/do/backup-atualiza-calculo-AAAA-MM-DD.json
+   ```
+3. Abre um relatório com **só as movimentações novas** desde a consulta anterior. Na primeira vez, as movimentações atuais viram a base.
+
+O relatório (`datajud-novidades-AAAA-MM-DD.html`) e o histórico das consultas (`datajud-estado.local.json`) são gravados **na mesma pasta do backup**, nunca no repositório. Os números dos processos só são enviados ao CNJ. Processos com situação "Encerrado" são ignorados (`--incluir-encerrados` para incluir). Se aparecer erro de chave, copie a vigente em https://datajud-wiki.cnj.jus.br/api-publica/acesso e use `--chave "..."`.
+
+O DataJud recebe os dados em lotes e pode atrasar alguns dias. Use como alerta: intimações e prazos valem pelo eproc.
 
 ## Arquivos
 
 - `index.html`: interface.
 - `calc.js`: motor de cálculo, sem dependências.
+- `djen.js`: busca de intimações no DJEN.
 - `indices.json`: variações mensais dos índices (gerado pela rotina).
 - `scripts/atualiza_indices.py`: script da rotina.
 - `tests/`: testes do motor, do leitor de relatórios e de ponta a ponta.
-- `teste-datajud.html`: página de teste da API pública do DataJud (não faz parte da ferramenta).
+- `scripts/datajud_novidades.py`: relatório local de movimentações novas no DataJud.
+- `teste-datajud.html`: teste da consulta ao DataJud pelo navegador (bloqueada pelo CNJ; mantido como registro).
 
 ## Desenvolvimento
 
 Contexto completo, regras de cálculo, decisões e pendências: **[CLAUDE.md](CLAUDE.md)**.
 
 ```bash
-npm test                     # testes do motor e do leitor
+npm test                     # testes do motor, do leitor e do script do DataJud
 python tests/e2e.py          # teste de ponta a ponta (requer Playwright)
 python -m http.server 8765   # rodar localmente: http://localhost:8765
 ```

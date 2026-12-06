@@ -38,4 +38,153 @@ assert.strictEqual(r5.acrescimos[0].base,r5.totais.debito); assert.strictEqual(r
 // 6) Despesa só corrigida
 const r6=C.calcular({...p3,despesas:[{data:'2024-09-15',valor:100}]},'2024-11-09',idx);
 assert.strictEqual(r6.despesas[0].corrigido, C.r2(100*1.02*1.02));
+// 7) Juros pela Selic deduzido o IPCA (art. 406 CC): antes de 08/2024 calcula Selic/IPCA do mês;
+//    desde 08/2024 usa a Taxa Legal publicada; pro rata pelos dias do mês; piso zero.
+{
+  const ix = {SELIC:{'2024-06':0.79,'2024-07':0.91,'2024-08':0.87}, IPCA:{'2024-06':0.21,'2024-07':0.38,'2024-08':-0.02,'2024-09':0.44}, TLEGAL:{'2024-08':0.605306}};
+  const t6 = (1.0079/1.0021-1)*100, t7 = (1.0091/1.0038-1)*100;
+  const tm = C.taxaLegalMes('2024-06', ix); assert.strictEqual(tm.origem,'SELIC-IPCA'); assert.ok(Math.abs(tm.taxa-t6)<1e-6);
+  assert.deepStrictEqual(C.taxaLegalMes('2024-08', ix), {taxa:0.605306, origem:'TLEGAL'});
+  assert.strictEqual(C.taxaLegalMes('2024-05', {SELIC:{'2024-05':0.3},IPCA:{'2024-05':0.5}}).taxa, 0); // piso zero
+  assert.strictEqual(C.taxaLegalMes('2024-09', ix), null); // sem Selic nem taxa legal
+  // sem correção, para conferir à mão: 16/30 de junho + julho inteiro + agosto inteiro
+  const ps = {criterio:{indices:[],jurosTipo:'selic',juros:'',multa:0}, parcelas:[{vencimento:'2024-06-15',valor:1000}]};
+  const rs = C.calcular(ps,'2024-09-01',ix);
+  assert.strictEqual(rs.linhas[0].juros, C.r2(1000*(t6*16/30 + t7 + 0.605306)/100));
+  assert.strictEqual(rs.jurosTipo,'selic'); assert.deepStrictEqual(rs.jurosMeses.map((x)=>x.m),['2024-06','2024-07','2024-08']);
+  assert.strictEqual(rs.avisos.length,0);
+  // meio mês: 15 dias de agosto (31 dias)
+  const rh = C.calcular({...ps,parcelas:[{vencimento:'2024-08-01',valor:1000}]},'2024-08-16',ix);
+  assert.strictEqual(rh.linhas[0].juros, C.r2(1000*0.605306/100*15/31));
+  // sobre o principal corrigido pelo IPCA
+  const rc = C.calcular({...ps,criterio:{...ps.criterio,indices:[{indice:'IPCA',desde:''}]}},'2024-09-01',ix);
+  const fIP = 1.0021*1.0038*0.9998;
+  assert.strictEqual(rc.linhas[0].principal, C.r2(1000*fIP));
+  assert.strictEqual(rc.linhas[0].juros, C.r2(1000*fIP*(t6*16/30 + t7 + 0.605306)/100));
+  // mês sem taxa: aviso e sem juros naquele mês
+  const ra = C.calcular(ps,'2024-10-01',ix);
+  assert.ok(ra.observacoes.some((a)=>a.includes('09/2024'))); assert.strictEqual(ra.avisos.length,0);
+  assert.strictEqual(ra.linhas[0].juros, rs.linhas[0].juros);
+  // modo fixo continua igual (juros informado é ignorado só no modo selic)
+  assert.strictEqual(C.calcular({...ps,criterio:{indices:[],juros:1,multa:0}},'2024-09-01',ix).jurosTipo,'fixo');
+  console.log('ok juros pela Selic');
+}
+// 8) Art. 523 por executado: incide só se o prazo dele terminou antes da data do cálculo;
+//    base = débito na data do cálculo; mesma rubrica para dois executados gera aviso.
+{
+  const base = {criterio:{indices:[],juros:1,multa:0}, parcelas:[{vencimento:'2025-01-01',valor:1000}]};
+  const ac = [
+    {descricao:'Multa do art. 523', percentual:10, executado:'FULANO', desde:'2025-03-10'},
+    {descricao:'Multa do art. 523', percentual:10, executado:'BELTRANA', desde:'2025-06-20'},
+    {descricao:'Honorários de sucumbência', percentual:10},
+  ];
+  const r = C.calcular({...base, acrescimos:ac}, '2025-05-01', {});
+  assert.deepStrictEqual(r.acrescimos.map((a)=>a.executado||'-'), ['FULANO','-']);
+  assert.strictEqual(r.acrescimos[0].base, r.totais.debito);
+  assert.strictEqual(r.acrescimos[0].valor, C.r2(r.totais.debito*0.1));
+  assert.strictEqual(r.acrescimosNaoIncidentes.length, 1);
+  assert.ok(r.avisos.some((a)=>a.includes('BELTRANA') && a.includes('20/06/2025')));
+  assert.ok(!r.avisos.some((a)=>a.includes('duplicidade')));
+  // prazo terminando no próprio dia do cálculo ainda não incide
+  assert.strictEqual(C.calcular({...base, acrescimos:[ac[0]]}, '2025-03-10', {}).acrescimos.length, 0);
+  // regra antiga (critério sem versão = cálculos salvos antes da v2): cada linha soma
+  const r2_ = C.calcular({...base, acrescimos:ac}, '2025-07-01', {});
+  assert.strictEqual(r2_.acrescimos.length, 3);
+  assert.ok(r.avisos.some((a)=>a.includes('BELTRANA')));
+  assert.strictEqual(r2_.versao, 1);
+  console.log('ok art. 523 por executado (regra antiga, reimpressão)');
+}
+
+// ---------- versão 2 do critério ----------
+const V2 = (c) => ({versao:2, indices:[], juros:1, multa:0, ...c});
+
+// 9) Juros "Selic deduzida a atualização monetária": deduz o índice de correção vigente no mês
+{
+  const ix = {SELIC:{'2024-06':0.79,'2024-07':0.91,'2024-08':0.87,'2024-09':0.84}, IPCA:{'2024-06':0.21,'2024-07':0.38,'2024-08':-0.02,'2024-09':0.44},
+    INPC:{'2024-06':0.25,'2024-07':0.26,'2024-08':-0.14,'2024-09':0.48}, TLEGAL:{'2024-08':0.605306,'2024-09':0.5}};
+  const regras = [{indice:'INPC',desde:''},{indice:'IPCA',desde:'2024-08'}];
+  const q = (s,i) => ((1+s/100)/(1+i/100)-1)*100;
+  // INPC em 06 e 07, IPCA desde 08: cada mês deduz o índice da correção daquele mês
+  const t7 = C.taxaJurosMes('2024-07','selic-correcao',regras,ix,'zerar');
+  assert.strictEqual(t7.indice,'INPC'); assert.ok(Math.abs(t7.taxa-q(0.91,0.26))<1e-6);
+  const t8 = C.taxaJurosMes('2024-08','selic-correcao',regras,ix,'zerar');
+  assert.strictEqual(t8.indice,'IPCA'); assert.ok(Math.abs(t8.taxa-q(0.87,-0.02))<1e-6); // não usa a Taxa Legal
+  // sem correção: Selic sem dedução
+  assert.strictEqual(C.taxaJurosMes('2024-07','selic-correcao',[{indice:'NENHUM',desde:''}],ix,'zerar').taxa, 0.91);
+  // mês negativo: zerar (padrão) ou manter
+  const ixn = {SELIC:{'2024-05':0.3}, IPCA:{'2024-05':0.5}};
+  assert.strictEqual(C.taxaJurosMes('2024-05','selic-correcao',[{indice:'IPCA',desde:''}],ixn,'zerar').taxa, 0);
+  assert.ok(Math.abs(C.taxaJurosMes('2024-05','selic-correcao',[{indice:'IPCA',desde:''}],ixn,'manter').taxa - q(0.3,0.5))<1e-6);
+  // Taxa Legal oficial: desde 08/2024 a série do BCB; antes, a fórmula com o índice da correção
+  assert.deepStrictEqual(C.taxaJurosMes('2024-08','taxa-legal',regras,ix,'zerar'), {taxa:0.605306, origem:'TLEGAL'});
+  const tl7 = C.taxaJurosMes('2024-07','taxa-legal',regras,ix,'zerar'); assert.strictEqual(tl7.origem,'SELIC-ANTES-TL'); assert.strictEqual(tl7.indice,'INPC');
+  // cálculo completo, sem correção para conferir à mão: 16/30 de junho + julho + agosto + setembro
+  const p = {criterio:V2({indices:[{indice:'NENHUM',desde:''}], jurosTipo:'selic-correcao'}), parcelas:[{vencimento:'2024-06-15',valor:1000}]};
+  const r = C.calcular(p,'2024-10-01',ix);
+  assert.strictEqual(r.linhas[0].juros, C.r2(1000*(0.79*16/30+0.91+0.87+0.84)/100));
+  // mês sem Selic divulgada: sem juros, observação na memória (não aviso de tela)
+  const ra = C.calcular(p,'2024-11-01',ix);
+  assert.strictEqual(ra.linhas[0].juros, r.linhas[0].juros);
+  assert.ok(ra.observacoes.some((o)=>o.includes('Selic de 10/2024'))); assert.strictEqual(ra.avisos.length,0);
+  // índice de correção do mês ainda não divulgado: idem
+  const rb = C.calcular({...p,criterio:V2({indices:[{indice:'IPCA',desde:''}],jurosTipo:'selic-correcao'})},'2024-10-01',{...ix,IPCA:{'2024-06':0.21,'2024-07':0.38,'2024-08':-0.02}});
+  assert.ok(rb.observacoes.some((o)=>o.includes('IPCA de 09/2024')));
+  // modo antigo 'selic' (reimpressão) continua igual
+  const rl = C.calcular({...p,criterio:{indices:[],jurosTipo:'selic',juros:'',multa:0}},'2024-09-01',ix);
+  assert.strictEqual(rl.linhas[0].juros, C.r2(1000*(q(0.79,0.21)*16/30 + q(0.91,0.38) + 0.605306)/100));
+  console.log('ok juros Selic deduzida a correção / Taxa Legal / negativo');
+}
+
+// 10) Art. 523 v2: uma rubrica por descrição, contada uma vez; executados com data; em discussão
+{
+  const base = {criterio:V2({}), parcelas:[{vencimento:'2025-01-01',valor:1000}]};
+  const ac = [
+    {descricao:'Multa do art. 523', percentual:10, executado:'FULANO', desde:'2025-03-10'},
+    {descricao:'Multa do art. 523', percentual:10, executado:'BELTRANA', desde:'2025-06-20'},
+    {descricao:'Honorários do art. 523', percentual:10, executado:'FULANO', desde:'2025-03-10', status:'discussao', motivo:'impugnação, evento 9'},
+  ];
+  const r = C.calcular({...base, acrescimos:ac}, '2025-07-01', {});
+  assert.strictEqual(r.acrescimos.length, 1); // multa uma vez; honorários em discussão
+  assert.strictEqual(r.acrescimos[0].valor, C.r2(r.totais.debito*0.1));
+  assert.deepStrictEqual(r.acrescimos[0].executados.map((e)=>e.situacao), ['responde','responde']);
+  assert.strictEqual(r.totais.acrescimos, r.acrescimos[0].valor);
+  assert.strictEqual(r.acrescimosExcluidos.length, 1); assert.strictEqual(r.acrescimosExcluidos[0].executados[0].situacao, 'discussao');
+  assert.ok(!r.avisos.some((a)=>a.includes('duplicidade')));
+  // antes do prazo de BELTRANA: a multa entra (FULANO responde), BELTRANA marcada como prazo aberto
+  const r1 = C.calcular({...base, acrescimos:ac}, '2025-05-01', {});
+  assert.deepStrictEqual(r1.acrescimos[0].executados.map((e)=>e.situacao), ['responde','prazo-aberto']);
+  // antes de todos os prazos: nada incide
+  const r0 = C.calcular({...base, acrescimos:ac}, '2025-03-10', {});
+  assert.strictEqual(r0.acrescimos.length, 0); assert.strictEqual(r0.totais.acrescimos, 0);
+  console.log('ok art. 523 v2 (uma vez, por executado, em discussão)');
+}
+
+// 11) Honorários fixados em decisão: base débito, valor da causa (corrigido + juros opcionais), valor fixo
+{
+  const ix = {IPCA:{'2025-01':1,'2025-02':1,'2025-03':1}};
+  const base = {criterio:V2({indices:[{indice:'IPCA',desde:''}],juros:1}), parcelas:[{vencimento:'2025-01-01',valor:1000}]};
+  const hon = [
+    {descricao:'Honorários da sentença', percentual:10, base:'debito', fonte:'Sentença, evento 50', devedores:'A, B'},
+    {descricao:'Honorários art. 701', percentual:5, base:'causa', valorCausa:2000, dataAjuizamento:'2025-01-15', jurosDesde:'2025-02-01'},
+    {descricao:'Honorários fixos', base:'fixo', valorFixo:300, dataFixo:'2025-02-10'},
+    {descricao:'Honorários fixos sem data', base:'fixo', valorFixo:100},
+  ];
+  const r = C.calcular({...base, honorarios:hon}, '2025-04-01', ix);
+  const [h1,h2,h3,h4] = r.honorarios;
+  assert.strictEqual(h1.valor, C.r2(r.totais.debito*0.1)); assert.strictEqual(h1.devedores,'A, B');
+  const f3 = 1.01**3, corr = C.r2(2000*f3), dj = C.days('2025-02-01','2025-04-01');
+  assert.strictEqual(h2.corrigido, corr); assert.strictEqual(h2.juros, C.r2(corr*0.01*dj/30));
+  assert.strictEqual(h2.valor, C.r2((corr + C.r2(corr*0.01*dj/30))*0.05));
+  assert.strictEqual(h3.valor, C.r2(300*1.01*1.01)); assert.strictEqual(h4.valor, 100);
+  assert.strictEqual(r.totais.honorarios, C.r2(h1.valor+h2.valor+h3.valor+h4.valor));
+  assert.strictEqual(r.totais.total, C.r2(r.totais.debito + r.totais.honorarios));
+  console.log('ok honorários fixados em decisão');
+}
+
+// 12) Despesas: evento e ordem por data
+{
+  const r = C.calcular({criterio:V2({}), parcelas:[{vencimento:'2025-01-01',valor:100}], despesas:[{data:'2025-03-01',valor:50,evento:'evento 7'},{data:'2025-02-01',valor:20,evento:'guia 1'}]}, '2025-04-01', {});
+  assert.deepStrictEqual(r.despesas.map((d)=>d.evento), ['guia 1','evento 7']);
+  console.log('ok despesas com evento, por data');
+}
 console.log('todos os testes ok');

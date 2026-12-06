@@ -53,10 +53,13 @@ Site estático, sem build e sem dependências de runtime.
 |---|---|
 | `index.html` | Interface inteira (HTML + CSS + JS num arquivo só). ~630 linhas. |
 | `calc.js` | Motor de cálculo e leitor de relatórios. UMD: `window.Calc` no navegador, `require` no Node. |
-| `indices.json` | Variações mensais (%) de INPC, IPCA, IGP-M. **Gerado pela Action**, não editar à mão. |
+| `djen.js` | Busca de intimações no DJEN (§11.1). UMD: `window.Djen` / `require`. Carregado com `?v=` como o `calc.js`. |
+| `prazos.js` | Contagem de prazos em dias úteis a partir da disponibilização no DJEN (§11.2). UMD: `window.Prazos`. |
+| `indices.json` | Valores mensais (%) de INPC, IPCA, IGP-M, Selic e Taxa Legal. **Gerado pela Action**, não editar à mão. |
 | `scripts/atualiza_indices.py` | Baixa as séries do BCB (SGS) e grava `indices.json`. |
 | `.github/workflows/indices.yml` | Roda o script todo dia 12:17 UTC (9h17 Brasília), à mão e em push do script. |
-| `teste-datajud.html` | Página de teste da API pública do DataJud (ver §11). Não faz parte da ferramenta. |
+| `teste-datajud.html` | Página de teste da API pública do DataJud (ver §11). Falhou por CORS; fica como registro. |
+| `scripts/datajud_novidades.py` | Script **local** (não roda no site): backup → DataJud → relatório HTML de movimentações novas (§11). |
 | `tests/` | Testes unitários (Node) e de ponta a ponta (Playwright). |
 | `.nojekyll` | Pages serve os arquivos como estão. |
 
@@ -82,10 +85,18 @@ botões "não fazem nada" (aconteceu com o botão "Ler linhas"). Por isso:
     "Índice não disponível: IPCA 11/2026 (mês considerado sem variação)".
 - **Juros de mora:** taxa mensal informada, **simples, pro rata die (dias/30)**, contados de **cada
   vencimento**, sobre o **principal corrigido**.
+- **Juros pela Selic** — três modalidades em `criterio.jurosTipo` (versão 2, ver §4.7):
+  `'selic-correcao'` (Selic deduzida a correção: deduz o **índice da correção vigente no mês**),
+  `'taxa-legal'` (Taxa Legal oficial do BCB, só quando a decisão mandar "taxa legal do art. 406") e
+  `'selic'` (**regra antiga**, só para reimprimir cálculos salvos antes da v2: Taxa Legal desde
+  08/2024; antes, Selic − IPCA do mesmo mês). Juros simples = soma das taxas mensais, pro rata die
+  nos meses incompletos (dias/dias do mês). `linhas[].taxaJurosAcum` (% acumulado) e `jurosMeses[]`
+  vão para a memória; `indicesUsados` guarda TLEGAL/SELIC/índice usados no `idx` (reimpressão exata).
 - **Multa contratual:** percentual sobre o **principal corrigido**, uma única vez por parcela.
-- **Despesas** (custas etc.): só correção desde o desembolso, sem juros.
-- **Acréscimos percentuais** (honorários, multa do art. 523 etc.): sobre o **débito** = principal
-  corrigido + juros + multa contratual. **Não incidem uns sobre os outros** nem sobre despesas.
+- **Despesas** (custas etc.): só correção desde o desembolso, sem juros; com evento/guia; ordenadas por data.
+- **Honorários fixados em decisão** (v2): rubricas próprias com base escolhida (§4.7).
+- **Art. 523, §1º** (multa e honorários): sobre o **débito** na data do cálculo = principal corrigido +
+  juros + multa contratual. **Não incidem uns sobre os outros** nem sobre despesas (§4.7).
 - **Pagamentos / penhoras convertidas / levantamentos:** imputados **na data** em que ocorreram:
   primeiro juros, depois multa, depois principal, da parcela **mais antiga** para a mais nova
   (art. 354 do CC). Sobra vira crédito abatido do total.
@@ -100,10 +111,18 @@ Arredondamento: só no fim (`r2`, 2 casas), por linha; totais somam as linhas ar
 ### 4.3 API
 ```js
 Calc.calcular(proc, dataCalculo /*'AAAA-MM-DD'*/, indices /*{INPC:{'2024-01':0.57,...},...}*/)
-// proc: {criterio:{indices,juros,multa}, parcelas:[{doc,descricao,vencimento,valor}],
-//        pagamentos:[{data,valor,descricao}], despesas:[...], acrescimos:[{descricao,percentual,fonte,ativo}]}
-// -> {dataCalculo, linhas[], imputacoes[], despesas[], acrescimos[], totais{valorOriginal,principal,
-//     juros,multa,debito,despesas,acrescimos,credito,total}, avisos[], regras, taxaJuros, taxaMulta}
+// proc: {criterio:{versao, indices, jurosTipo:'fixo'|'selic-correcao'|'taxa-legal'|'selic', jurosNegativo:'zerar'|'manter',
+//        juros, multa}, parcelas:[{doc,descricao,vencimento,valor}], pagamentos:[{data,valor,descricao}],
+//        despesas:[{data,valor,descricao,evento}], honorarios:[{ativo,descricao,percentual,fonte,base:'debito'|'causa'|'fixo',
+//        valorCausa,dataAjuizamento,jurosDesde,valorFixo,dataFixo,devedores}],
+//        acrescimos:[{descricao,percentual,fonte,ativo,executado,desde,status:'incluida'|'discussao',motivo}]}
+// -> {dataCalculo, versao, linhas[], imputacoes[], despesas[], honorarios[], acrescimos[] (rubricas incluídas,
+//     com executados[{executado,desde,situacao:'responde'|'prazo-aberto'|'discussao',motivo}]),
+//     acrescimosExcluidos[], totais{valorOriginal,principal,juros,multa,debito,despesas,honorarios,acrescimos,credito,total},
+//     avisos[] (SÓ TELA), observacoes[] (fatos para a memória), regras, jurosTipo, jurosNegativo,
+//     jurosMeses[{m,taxa,origem:'TLEGAL'|'SELIC'|'SELIC-ANTES-TL'|'SELIC-IPCA',selic?,indice?,vIndice?,ipca?}], taxaJuros, taxaMulta}
+Calc.taxaJurosMes(m, modo, regras, indices, negativo) // -> {taxa, origem, ...} | {falta:'Selic'|'IPCA'|...}
+Calc.taxaLegalMes(m, indices) // regra antiga ('selic') -> {taxa, origem, selic?, ipca?} | null
 Calc.fator(dataIni, dataFim, regras, indices, cache?) // -> {fator, meses:[{m,indice,v}], faltantes[]}
 Calc.lerRelatorio(texto) // -> {parcelas[], problemas[{doc,trecho}], totalRelatorio, qtdRelatorio}
 Calc.regraDoMes, Calc.days, Calc.r2, Calc.fmtYm
@@ -126,15 +145,62 @@ Na interface, `juros`/`multa` são texto (vírgula); `critParaCalc(p)` converte 
   da CGJ/SC é para quando o contrato é omisso).
 - Lei 14.905/2024 (arts. 389 e 406 do CC: IPCA e SELIC−IPCA) importa quando o título manda aplicar
   "juros legais"/"correção" sem fixar critério — o motor aceita troca de regra por período para isso.
+- **Juros "Selic deduzida a atualização monetária"** (revisão do usuário, 06/12/2026, substitui a
+  regra anterior): deduz o **mesmo índice da correção** daquele mês (não sempre IPCA), com **uma
+  fórmula no período inteiro**; Selic e índice **do mesmo mês**. A Taxa Legal oficial é modalidade
+  separada, escolhida expressamente.
 - EC 113/2021 (SELIC) **não se aplica**: credora é instituição privada, não Fazenda Pública.
 - Cálculo homologado judicialmente: se houver, vira ponto de partida (ainda **não implementado**
   como entrada própria; hoje se registraria como parcelas/pagamentos — ver roadmap).
 
 ### 4.5 Fases e acréscimos legais (atalhos na aba "Pagamentos e acréscimos")
-- Cumprimento de sentença sem pagamento em 15 dias: **multa 10% + honorários 10%** (art. 523, §1º, CPC).
-- Execução de título extrajudicial: **honorários 10%** do despacho inicial (art. 827; metade se pago em 3 dias).
-- Honorários de sucumbência da sentença (normalmente 10%).
+- Cumprimento de sentença sem pagamento em 15 dias: **multa 10% + honorários 10%** (art. 523, §1º, CPC)
+  → seção "Multa e honorários do art. 523".
+- Execução de título extrajudicial: **honorários 10%** do despacho inicial (art. 827; metade se pago em
+  3 dias); sucumbência da sentença (normalmente 10%); **art. 701** (5% do valor da causa) → seção
+  "Honorários fixados em decisão".
 Só incluir os que a fase autoriza — a ferramenta não decide isso.
+
+### 4.7 Versão 2 do critério (revisão do usuário contra um despacho, 06/12/2026)
+Despacho-modelo: correção pelo índice contratual comprovado (senão IPCA); juros pela Selic "deduzida
+a atualização monetária"; multa contratual só se demonstrada no título e sem duplicidade; despesas e
+honorários da monitória em rubricas separadas, com evento e base; multa e honorários do art. 523 por
+executado, sem duplicidade. Regras:
+1. **Juros** — `'selic-correcao'`: taxa_m = (1 + Selic_m) ÷ (1 + índice da correção vigente em m) − 1,
+   no período inteiro; mês com correção "NENHUM" → Selic pura. `'taxa-legal'`: TLEGAL desde 08/2024;
+   antes, a fórmula anterior (origem `SELIC-ANTES-TL`) — **decisão do usuário**. Mês negativo:
+   `jurosNegativo` `'zerar'` (padrão) ou `'manter'`, dito na memória. **Mês sem Selic ou índice
+   divulgado: sem juros + observação na memória** (decisão do usuário: não repetir a última taxa).
+   A memória cita `fonteJuros` (não mais o art. 406 fixo, salvo na modalidade Taxa Legal).
+2. **Fontes por critério**: `fonte` (geral, obrigatória), `fonteCorrecao`, `fonteJuros`, `fonteMulta`,
+   cada uma impressa na linha do critério ("Fonte: …").
+3. **Multa**: `multaDemonstracao` (texto livre) sai na linha da multa ("Inclusão no título e ausência
+   de duplicidade: …"). Multa > 0 com o campo vazio → **aviso só na tela**, não bloqueia.
+4. **Honorários fixados em decisão** (`p.honorarios`): rubrica única, contada uma vez, nota "devidos
+   solidariamente por: …" (`devedores`, padrão = polo passivo); **nunca dividir percentual por
+   executado**; não dependem de prazo do art. 523. Base: `debito` (débito atualizado); `causa`
+   (valor da causa corrigido pelo índice do critério desde o ajuizamento até a data-base + juros
+   opcionais desde `jurosDesde`, na modalidade de juros do critério); `fixo` (valor informado,
+   corrigido desde `dataFixo` se houver — **decisão do usuário**; sem data, como informado).
+5. **Art. 523** (`p.acrescimos`): linhas com a mesma descrição+percentual = **uma rubrica, contada
+   uma vez** (obrigação solidária). Cada linha = um executado com `desde` (fim do prazo para pagamento
+   ou impugnação) e `status` (`incluida` | `discussao` + `motivo`). A rubrica entra se ao menos um
+   executado "responde" (incluída e `desde` < data do cálculo). Tabela mostra cada executado, fim do
+   prazo e situação; "em discussão" e "prazo em curso" saem como nota. A nota de rodapé do art. 523
+   só aparece se houver rubrica do art. 523 incluída.
+6. **Avisos × observações**: o motor devolve `avisos` (só tela: duplicidade, regra antiga etc.) e
+   `observacoes` (fatos: índice/Selic não divulgados, parcelas futuras). `avisosTela(p, r)` acrescenta
+   conferências da interface (multa sem demonstração, honorário sem valor da causa, discussão sem
+   motivo). **Nada de aviso na memória/PDF.**
+7. **Despesas**: campo `evento` (Evento/guia) impresso; ordem por data na tela e na memória.
+8. **Memória**: `p.obsFinais` (aba Cálculo) impresso no fim; coluna Documento usa doc → descrição →
+   "Parcela venc. MM/AAAA".
+
+**Compatibilidade**: `criterio.versao = 2` em processos novos e migrados (`migrarV2`, ao carregar e ao
+importar): `jurosTipo 'selic'` → `'selic-correcao'`; acréscimos que não são do art. 523 (sucumbência,
+art. 827) → `honorarios` com base `debito` (mesmo valor); campos novos com padrão. O `snap` do
+histórico **não** é migrado: critério sem `versao` → motor usa as regras antigas (cada acréscimo soma;
+juros `'selic'` antigos) e a reimpressão continua exata (testado no e2e).
 
 ### 4.6 O que a instituição envia (e por que não se usa o "corrigido" dela)
 Relatório "Inadimplentes por aluno" com colunas Documento, Nome, Resp., Vencimento, **Vl. Líquido**,
@@ -171,13 +237,24 @@ O usuário cola o texto copiado do PDF (frequentemente **escaneado + OCR**). Li�
 
 ## 6. Dados (localStorage)
 
-Chave: `atualiza-calculo:v1` → `{processos:[...], ultimoBackup:'AAAA-MM-DD'|null}`.
+Chave: `atualiza-calculo:v1` → `{processos:[...], ultimoBackup:'AAAA-MM-DD'|null, djen:{...}}`.
+
+```js
+djen = {oab, uf, ultimaBusca:'AAAA-MM-DD'|'', itens:[{id /*do DJEN*/, data, tribunal, tipo, documento,
+        orgao, classe, processo /*20 dígitos*/, mascara, texto /*texto plano*/, link, lida, achadaEm}]}
+```
+Ligação item ↔ processo: dígitos de `processo.numero` === `item.processo`. `garantirDjen()` cria o
+campo em dados antigos. Importar "juntar" mescla itens por `id`.
 
 ```js
 processo = {
-  id, numero, partes, origem: 'cumprimento'|'execucao'|'outra', fase /*texto livre com sugestões*/,
+  id, numero, ativo, passivo, partes /*derivado: "ativo x passivo"*/,
+  origem: 'cumprimento'|'execucao'|'outra', fase /*texto livre com sugestões*/,
   prazo: {descricao, data}, anotacoes, criado,
-  criterio: {fonte, indices:[{indice, desde}], juros /*texto*/, multa /*texto*/, obs},
+  criterio: {versao: 2, fonte, indices:[{indice, desde}], fonteCorrecao, jurosTipo:'fixo'|'selic-correcao'|'taxa-legal',
+             juros /*texto*/, jurosNegativo:'zerar'|'manter', fonteJuros, multa /*texto*/, fonteMulta, multaDemonstracao, obs},
+  honorarios: [{id, ativo, descricao, percentual, fonte, base, valorCausa, dataAjuizamento, jurosDesde, valorFixo, dataFixo, devedores}],
+  obsFinais,   // despesas[].evento; acrescimos[] = art. 523 com executado, desde, status, motivo
   parcelas: [{id, doc, descricao, vencimento, valor}],
   pagamentos: [{id, data, valor, descricao}], despesas: [...],
   acrescimos: [{id, ativo, descricao, percentual, fonte}],
@@ -185,7 +262,10 @@ processo = {
   valorAnterior: {data, valor}   // valor apresentado nos autos pelo método antigo (comparação)
 }
 ```
-- `historico[].snap` = cópia de `numero, partes, origem, criterio, parcelas, pagamentos, despesas,
+- **Partes em dois campos** (pedido do usuário, 06/12/2026): `ativo` (exequente/autor) e `passivo`
+  (executado/réu); rótulos mudam com a origem (`rotPolos`). `partes` é mantido por `syncPartes` para
+  busca e telas antigas; `migrarPartes` (em `garantirDjen`) separa dados antigos pelo " x ".
+- `historico[].snap` = cópia de `numero, partes, ativo, passivo, origem, criterio, parcelas, pagamentos, despesas, honorarios, obsFinais,
   acrescimos` no momento do salvamento; `idx` = **só os meses de índice usados** naquele cálculo.
   Permite **reimpressão exata** mesmo após revisão de índice ou edição do processo (testado).
   Registros antigos sem `snap` não têm botão de reimprimir.
@@ -206,16 +286,28 @@ processo = {
 - Processo aberto: faixa "Último cálculo salvo … (há N dias) [Atualizar para hoje]". Processo com
   histórico abre direto na aba Cálculo.
 - Abas:
-  1. **Processo** — número, partes (pode ser só iniciais), origem, situação (datalist livre), prazo
+  1. **Processo** — número, origem, polo ativo e polo passivo (campos separados), situação (datalist livre), prazo
      em curso (descrição + data, botão "cumprido/limpar"), anotações.
-  2. **Critério** — fonte (obrigatória), regras de índice por período, atalho CGJ/SC, juros e multa
-     (obrigatórios; 0 se não houver), observações, copiar de outro processo.
+  2. **Critério** — fonte (obrigatória), regras de índice por período, atalhos CGJ/SC e "IPCA + juros
+     pela Selic", tipo de juros (fixo/Selic−IPCA), juros e multa (obrigatórios; 0 se não houver;
+     juros dispensado no modo Selic), observações, copiar de outro processo.
   3. **Parcelas** — tabela editável, importar do relatório (com conferência), remover todas.
-  4. **Pagamentos e acréscimos** — pagamentos, despesas, acréscimos (+ atalhos legais).
+  4. **Pagamentos e acréscimos** — pagamentos, despesas (com evento/guia, ordenadas por data),
+     honorários fixados em decisão (cartões com base débito/valor da causa/valor fixo + atalhos
+     sucumbência, art. 827, art. 701), multa e honorários do art. 523 (tabela por executado com fim do
+     prazo, situação e motivo + atalhos). A aba Critério tem cartões separados para correção, juros
+     (tipo, mês negativo, fonte) e multa (%, fonte, demonstração). A aba Cálculo tem "Observações finais".
   5. **Cálculo** — data (padrão hoje), total grande, composição, salvar no histórico, imprimir/PDF,
      copiar texto; quadro Comparação (último salvo, diferença, **o que mudou desde então**, valor do
      método antigo); histórico com "Ver / reimprimir".
-- Validações antes de calcular: parcelas, juros/multa preenchidos, fonte, ao menos uma regra de índice.
+  6. **Intimações (n)** — intimações do DJEN deste processo, novas destacadas. Processo com intimação
+     nova abre direto nesta aba; a lista lateral mostra "● N intimações novas".
+- Botão **Intimações** no cabeçalho (com contador de não lidas): tela própria (`tela='intimacoes'`)
+  com OAB/UF, "Buscar no DJEN", novas agrupadas por processo (cadastrados primeiro; não cadastrados
+  com botão "Cadastrar processo"), "Marcar todas como lidas" e "Já lidas" recolhido. Marcar como
+  lida é sempre ação do usuário.
+- Validações antes de calcular: parcelas, juros (só no tipo fixo)/multa preenchidos, fonte, ao menos uma
+  regra de índice. Conferências que não bloqueiam vão no quadro "Confira antes de imprimir" (`.aviso.noprint`).
 - Situações padrão: `FASES` no início do script.
 
 ## 8. Memória de cálculo e impressão
@@ -234,12 +326,23 @@ Impressão (lições):
 - **Não usar a classe `.wrap` em células**: `.wrap` é o contêiner da página e o CSS de impressão o
   torna `display:block` → desmontou tabelas (bug real). Células com quebra usam `.txt`.
 - `h4{break-after:avoid}` e `.mc-t tr{break-inside:avoid}` funcionam; o thead das tabelas repete.
-- Avisos de tela (`.aviso`, `.noprint`) não saem no PDF.
+- Avisos de tela (`.aviso`, `.noprint`) não saem no PDF. A memória só imprime `r.observacoes` (fatos).
+- Ordem da memória (v2): critérios (cada um com sua fonte) + quadro-resumo; parcelas; pagamentos;
+  despesas (evento/guia, total); honorários fixados em decisão (base descrita, nota de solidariedade);
+  art. 523 (uma linha por executado, valor uma vez; notas de discussão/prazo em curso); observação;
+  índices; taxas de juros; observações finais; "Elaborado em".
+- Impressão: `.mc-t` com fonte 11px, cabeçalhos quebrando linha e padding menor, para a coluna
+  "Juros %" caber em A4 (antes a tabela de parcelas passava da margem).
+- Quadro-resumo (`.mc-res`): rótulo com `min-width:0` + `overflow-wrap:anywhere` e valor `flex:0 0 auto`;
+  o executado das rubricas vai em `<small>` abaixo. Antes, rótulos longos empurravam o valor para
+  fora da caixa no PDF (bug real, 06/12/2026).
 - Conferir sempre com `python tests/e2e.py` → `tests/saida/memoria.pdf`.
 
 ## 9. Índices (BCB/SGS)
 
-- Séries: INPC **188**, IPCA **433**, IGP-M **189** — variação mensal em %.
+- Séries: INPC **188**, IPCA **433**, IGP-M **189** — variação mensal em %. Para juros: Selic mensal
+  **4390** (`SELIC`; o mês corrente é parcial e é descartado) e Taxa Legal **29543** (`TLEGAL`, desde
+  08/2024; publicada antes do mês começar). Conferido: TLEGAL 08/2024 = 0,605306; 12/2026 = 0,747751.
 - API: `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados?formato=json&dataInicial=dd/MM/aaaa&dataFinal=dd/MM/aaaa`,
   em janelas de 5 anos desde 1995, com retentativas.
 - Salvaguarda: se a API devolver **menos meses** que o arquivo atual, o script falha sem gravar.
@@ -249,15 +352,20 @@ Impressão (lições):
 ## 10. Testes e fluxo de trabalho
 
 ```bash
-npm test                 # node tests/calc.test.js && node tests/leitor.test.js
+npm test                 # calc, leitor, djen (Node) e datajud_test.py (Python); nenhum usa rede
 python tests/e2e.py      # requer: pip install playwright && python -m playwright install chromium
 python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file://: indices.json não carrega)
 ```
 - `calc.test.js`: reproduz a fórmula da instituição; troca de índice; juros/multa sobre corrigido;
-  imputação de pagamento; acréscimos sem cascata; despesas.
+  imputação de pagamento; acréscimos sem cascata; despesas; juros Selic (regra antiga, Selic deduzida a
+  correção do mês, Taxa Legal, mês negativo, mês não divulgado); art. 523 v2 (uma vez, por executado,
+  em discussão, prazo em curso); honorários com base débito/valor da causa/valor fixo; despesas com
+  evento e por data; regra antiga dos acréscimos (reimpressão).
 - `leitor.test.js`: três formatos de cópia, OCR, diagnóstico, texto real anonimizado.
 - `e2e.py`: fluxo completo com índices sintéticos (cadastro, prazo, importação com conferência,
-  critério, cálculo, histórico, recarregar página, atualizar, reimpressão exata, PDF).
+  critério, cálculo, histórico, recarregar página, atualizar, reimpressão exata, PDF `memoria.pdf`);
+  cenário da versão 2 (itens 1–8 de §4.7, aviso só na tela, PDF `memoria-v2.pdf`); migração de
+  processo antigo + reimpressão exata do histórico antigo. Playwright instalado nesta máquina em 06/12/2026.
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
 - Publicar = commit em `main` + push (Pages publica em ~1 min). Lembrar do `?v=` do `calc.js`.
 - Mensagens de commit em português, descrevendo o porquê.
@@ -271,24 +379,107 @@ python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file:
   `POST https://api-publica.datajud.cnj.jus.br/api_publica_tjsc/_search` com
   `{"query":{"match":{"numeroProcesso":"<20 dígitos>"}}}`. Não é tempo real (envio em lotes);
   segredo de justiça não aparece.
-- **Teste pendente:** `teste-datajud.html` verifica se o **navegador** consegue chamar a API (CORS).
-  - Se funcionar: aba/indicador "há movimentação nova desde a última consulta" dentro da ferramenta,
-    consulta disparada pelo usuário, números nunca saem do navegador exceto para o CNJ.
-  - Se o navegador bloquear: alternativa é um **script local** (Python) rodando no computador do
-    usuário, lendo um backup exportado e gerando relatório de novidades. Nunca GitHub Action
-    (exporia números no repositório público). Nada pago.
+- **Teste do navegador: FALHOU (06/12/2026).** `teste-datajud.html` → "Failed to fetch". Conferido
+  à parte: o preflight `OPTIONS` do endpoint TJSC responde 200 **sem nenhum cabeçalho
+  `Access-Control-Allow-*`** → qualquer navegador bloqueia (CORS). Não depende de chave nem de rede.
+  Consulta direta pela ferramenta (GitHub Pages) está **descartada**. A página de teste fica no
+  repositório só como registro.
+- **DataJud DESCARTADO (06/12/2026) por atraso.** Teste real com o script local: processo com
+  evento 44 no eproc tinha 24 movimentos no DataJud, o mais recente de 29/09/2026 (mais de 2 meses
+  de atraso). Uma segunda consulta logo depois levou erro 429 (limite de consultas). Não serve como
+  alerta. O registro abaixo fica só como histórico; a alternativa em estudo é o DJEN (§11.1).
+- Script local (histórico) `scripts/datajud_novidades.py` (Python, só biblioteca padrão),
+  rodando no computador do usuário: lê um backup exportado, consulta o DataJud processo a processo,
+  compara com a consulta anterior e gera um relatório HTML local destacando **só o que é novo**.
+  O estado (movimentos já vistos) fica em `datajud-estado.local.json` ao lado do backup, fora do
+  repositório. Nunca GitHub Action (exporia números no repositório público). Nada pago.
+  - Uso: `python scripts/datajud_novidades.py <backup.json>` (opções: `--chave`, `--incluir-encerrados`,
+    `--nao-abrir`; chave também por `DATAJUD_CHAVE`). Chamada pelo Python **funciona** (testado com
+    número fictício: resposta 200, 0 resultados).
+  - Relatório: "Com movimentação nova" no topo (só as novas); depois primeira consulta (vira base),
+    falhas, número inválido, não encontrados e sem novidade (recolhidos). Ignora situação "Encerrado".
+  - Identidade da movimentação: grau + dataHora + código + nome + complementos. Junta 1º/2º grau.
+  - Falha de um processo não altera o estado dele (aparece de novo na próxima). 401/403 interrompe
+    tudo sem gravar e manda atualizar a chave.
+  - Testes: `tests/datajud_test.py` (sem rede, dados fictícios; gera `tests/saida/datajud.html`).
 - Serve como **alerta**; intimações e prazos continuam valendo pelo eproc.
+
+### 11.1 DJEN — Diário de Justiça Eletrônico Nacional (testado 06/12/2026: VIÁVEL)
+- API pública do CNJ (Comunica): `GET https://comunicaapi.pje.jus.br/api/v1/comunicacao?...`
+  **sem chave** e com **CORS liberado** (`Access-Control-Allow-Origin: *`) → dá para consultar
+  **direto do navegador**, dentro da ferramenta, sem script.
+- Parâmetros testados: `numeroOab` (com ou sem zero à esquerda) + `ufOab`, `numeroProcesso`
+  (só dígitos), `siglaTribunal`, `dataDisponibilizacaoInicio`/`Fim` (AAAA-MM-DD), `pagina`,
+  `itensPorPagina` (≤100). Resposta `{count, items[]}`; item: `id`, `data_disponibilizacao`,
+  `siglaTribunal`, `tipoComunicacao` (Intimação, Lista de distribuição, Pauta…), `tipoDocumento`
+  (DESPACHO/DECISÃO, Ato ordinatório…), `nomeOrgao`, `numero_processo`, `numeroprocessocommascara`,
+  `texto` (HTML com entidades), `link`, `destinatarios`, `destinatarioadvogados`, `hash`.
+- **Está em dia:** no processo de teste, intimações até 2 dias antes da consulta (o DataJud parava
+  2 meses antes). Pela OAB do usuário vieram publicações de TJSC, TJPR e TJSP.
+- Limite: cabeçalhos `X-RateLimit-Limit: 20` / `X-RateLimit-Remaining`. Preferir **uma consulta
+  pela OAB** (paginada, janela de datas) a uma por processo.
+- Cuidado ao testar no PowerShell: `(...)[0]` sobre uma string única pega o primeiro caractere —
+  causou um falso "0 resultados" por número de processo.
+- O `texto` traz nomes das partes: tratar como dado sigiloso (só no navegador/localStorage).
+- **Integrado (06/12/2026)** em `djen.js` + tela Intimações. Janela: primeira busca = últimos 60 dias;
+  seguintes = desde `ultimaBusca − 7 dias` (publicações atrasadas). Paginação de 100; 429 → espera
+  `Retry-After` (ou 30 s) e tenta até 4 vezes. Sem duplicar (id); "lida" preservada. Teste real: 27
+  publicações em 60 dias, 18 processos; o processo de teste trouxe as mesmas intimações vistas na API.
+  Testes: `tests/djen.test.js` (sem rede).
+- **Preenchimento automático (06/12/2026)** — decisões do usuário: partes com **nome completo**
+  (ficam só no navegador/backup); prazo **sugerido** com botão Aplicar, **data final informada pelo
+  usuário** — depois substituído pela data calculada (§11.2).
+  - `Djen.dadosCadastro(itens)`: número, partes, origem (classe: 12154 → execução; 156/40 ou
+    "cumprimento de sentença"/"monitória" → cumprimento; resto → outra), órgão e classe nas anotações.
+    "Cadastrar processo" e "Cadastrar todos os não cadastrados" usam isso; nunca duplica número.
+  - **Limitação real:** o cabeçalho da intimação traz **só a parte intimada** (exequente + advogada).
+    O executado só sai quando o corpo diz "em face de NOME" (6 de 18 processos no teste). Processo
+    cadastrado assim mostra aviso para completar as partes (`p.criadoDjen`).
+  - `Djen.prazo(it)`: procura a frase com ordem à parte (intime-se / fica intimada / providencie…) e
+    prazo; junta "Fica intimada… para X." + "Prazo: 15 dias." separados; `incerto` se não acha ordem
+    (pode ser prazo de terceiro, ex.: ordem à Serasa); `contraria` se a ordem é à parte vencida/
+    executada (art. 523 → "Prazo da parte contrária: …"). Aplicar exige data final; substituir prazo
+    em curso pede confirmação; marca a intimação como lida.
+  - `Djen.situacao(it)`: **só sinais fortes** (art. 921, impugnação/embargos já apresentados, citação
+    negativa/mandado não cumprido). Leilão, penhora, SISBAJUD etc. foram **retirados**: aparecem em
+    textos-padrão (intimação do art. 523, sentença de acordo) e erravam no teste real.
+  - Flags por item: `prazoTratado`, `sitTratada` (Aplicar/Ignorar some a sugestão).
+  - Texto: o CNJ às vezes manda CSS solto ("body{ padding… }") e caixa quebrada na classe
+    ("EXECUçãO") — tratados.
+
+### 11.2 Data final sugerida (`prazos.js`) — decisão do usuário (06/12/2026)
+- O usuário decidiu: **contar da disponibilização no DJEN, em dias úteis**, e a ferramenta
+  **preenche a data final** na sugestão (ele confere e clica Aplicar). Termo pelo portal do eproc
+  não é considerado.
+- Regras: publicada no 1º dia útil após a disponibilização (Lei 11.419, art. 4º, §3º); prazo começa
+  no 1º dia útil após a publicação (§4º; CPC 224); só dias úteis (CPC 219; "dias corridos" no texto →
+  corridos, terminando em dia útil); **suspensão 20/12–20/01** (CPC 220). Se a disponibilização cai
+  na suspensão, publicação/termo inicial acontecem e a contagem começa em 21/01 (conservador).
+- **Feriados:** por padrão só os **nacionais certos** (fixos, inclusive 20/11 desde a Lei
+  14.759/2023, e Sexta-feira Santa calculada pela Páscoa). Carnaval, Corpus Christi, 8/12, feriados
+  do TJSC/comarca e indisponibilidades: **lista do usuário** (`db.feriadosExtras`, texto, uma data ou
+  período por linha) na tela Intimações. Princípio: faltar feriado → data **antes** da real (seguro);
+  nunca incluir por padrão dia duvidoso (data depois = perigoso).
+- Prazo da **parte contrária** (`contraria`) não ganha data: conta da intimação dela.
+- A explicação completa da contagem aparece na sugestão (publicação, início, suspensão, feriados).
+- Testes: `tests/prazos.test.js` (casos conferidos à mão no calendário).
+- Conferido com dados reais: "especificar provas", disponibilizada 16/11/2026, 15 dias úteis →
+  09/12/2026 (pula 20/11); intimação de 02/12/2026, 15 dias → 26/01/2027 (27/01 com 8/12 na lista).
 
 ## 12. Pendências e roadmap
 
 Pendências:
 1. **Validar a convenção de correção** com a calculadora do TJSC num caso real (§4.1).
-2. **Resultado do teste do DataJud** (§11).
+2. ~~Resultado do teste do DataJud~~ — navegador bloqueado por CORS; script local funcionou, mas os
+   dados chegam com meses de atraso → **descartado** (§11). **DJEN integrado** com cadastro automático
+   e sugestão de prazo com data final calculada (§11.1, §11.2). Falta o usuário cadastrar os
+   feriados do TJSC/comarca na lista de feriados extras.
 3. **Base oculta**: em um relatório, parcelas de R$ 580,51 foram "corrigidas" pela instituição sobre
    R$ 716,07 (provável perda de desconto). Exigir da instituição o valor sem desconto + motivo antes
    de usar base diferente do líquido.
 4. Entrada própria para **valor homologado judicialmente** (principal/juros/acréscimos em uma data)
    como ponto de partida, quando houver decisão fixando o valor.
+5. ~~Rubricas do art. 523 por executado~~ — **feito em 06/12/2026** (ver §4.5).
 
 Roadmap (ideias do usuário, sem decisão de escopo ainda):
 - Sistema mais completo, com **abas por função** (calculadora, carteira de processos, petições…).
