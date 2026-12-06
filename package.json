@@ -1,0 +1,10 @@
+{
+  "name": "atualiza-calculo",
+  "private": true,
+  "description": "Atualização de cálculos de cobrança, desde a origem, com memória de cálculo.",
+  "scripts": {
+    "test": "node tests/calc.test.js && node tests/leitor.test.js",
+    "e2e": "python tests/e2e.py",
+    "serve": "python -m http.server 8765"
+  }
+}

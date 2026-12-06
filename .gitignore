@@ -1,0 +1,10 @@
+# NUNCA versionar dados de processos
+backup-*.json
+dados/
+*.local.json
+
+# saídas de teste e utilitários
+tests/saida/
+node_modules/
+__pycache__/
+.DS_Store

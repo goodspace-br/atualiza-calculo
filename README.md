@@ -36,3 +36,18 @@ Quando o índice do último mês ainda não foi divulgado, a ferramenta avisa e 
 - `calc.js`: motor de cálculo, sem dependências.
 - `indices.json`: variações mensais dos índices (gerado pela rotina).
 - `scripts/atualiza_indices.py`: script da rotina.
+- `tests/`: testes do motor, do leitor de relatórios e de ponta a ponta.
+- `teste-datajud.html`: página de teste da API pública do DataJud (não faz parte da ferramenta).
+
+## Desenvolvimento
+
+Contexto completo, regras de cálculo, decisões e pendências: **[CLAUDE.md](CLAUDE.md)**.
+
+```bash
+npm test                     # testes do motor e do leitor
+python tests/e2e.py          # teste de ponta a ponta (requer Playwright)
+python -m http.server 8765   # rodar localmente: http://localhost:8765
+```
+
+Ao mudar `calc.js`, incremente o `?v=` em `index.html` (cache do GitHub Pages).
+
