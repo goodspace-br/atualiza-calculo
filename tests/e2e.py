@@ -475,6 +475,35 @@ def main():
             assert pg.eval_on_selector('[data-l="despesas"][data-k="evento"][value="Guia 2222222"]', "e => e.closest('tr').querySelector('[data-k=data]').value") == "2024-07-15"
             assert pg.locator('[data-l="despesas"][data-k="valor"]').count() == n_desp + 2
 
+            # ---------- acordo, bens, painel e carteira (07/12/2026) ----------
+            pg.click('[data-sec="acordo"]')
+            pg.fill("#naEnt", "100"); pg.fill("#naEntD", "2026-01-05")
+            pg.fill("#naN", "2"); pg.fill("#naV", "50"); pg.fill("#naPri", "2026-02-05"); pg.fill("#naMulta", "10")
+            pg.click("#bGerarAc")
+            assert pg.locator("[data-acp][data-k=venc]").count() == 3
+            pg.locator("[data-acpg]").first.click()
+            pg.once("dialog", lambda d: d.accept())
+            pg.click("[data-aclancar]")
+            pg.wait_for_timeout(200)
+            pags = pg.evaluate("() => window.__ac.dados().processos.find(p => p.acordos.length).pagamentos.map(x => x.descricao)")
+            assert "Acordo — entrada" in pags, pags
+            assert pg.locator('[data-acpet="pad-descumprimento-acordo"]').count() == 1  # as duas parcelas de 2026 estão vencidas
+            pg.click('[data-sec="bens"]')
+            pg.click('[data-bnovo="SISBAJUD"]')
+            assert pg.locator("[data-bi][data-k=sistema]").count() == 1
+            pg.click("#bPainel")
+            pg.wait_for_selector(".kpis")
+            assert "Acordo: parcela 1/2" in pg.inner_text("#main")
+            assert pg.locator("a.btn[href^='https://calendar.google.com/']").count() >= 1
+            with pg.expect_download() as dl:
+                pg.click("#bIcs")
+            pg.click("#bCarteira")
+            pg.click("#bRecalc")
+            assert pg.locator(".cart tbody tr").count() >= 1
+            with pg.expect_download() as dl:
+                pg.click("#bPlanilha")
+            assert dl.value.suggested_filename.endswith(".csv")
+
             # ---------- dados no localStorage (versões anteriores) passam para o IndexedDB ----------
             ctx = b.new_context()
             pg2 = ctx.new_page()

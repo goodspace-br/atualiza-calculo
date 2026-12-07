@@ -68,6 +68,27 @@ t('modelos padrão bem formados', () => {
   }
 });
 
+t('campos do acordo e modelos novos', () => {
+  const A = require('../acordos.js'), M = require('../modelos.js');
+  const ac = {data: '2026-10-01', evento: 'evento 45', multa: '10', parcelas: [
+    {id: 'e', venc: '2026-10-05', valor: 200, pagoEm: '2026-10-05', entrada: true},
+    {id: '1', venc: '2026-11-05', valor: 100, pagoEm: ''},
+    {id: '2', venc: '2027-01-05', valor: 100, pagoEm: ''}]};
+  const v = P.valores({p: {numero: '1'}, perfil: {}, hoje: '2026-12-07', acordo: {a: ac, r: A.resumo(ac, '2026-12-07')}});
+  assert.strictEqual(v.acordo_data.v, '01/10/2026');
+  assert.strictEqual(v.acordo_evento.v, 'evento 45');
+  assert.ok(v.acordo_valor_total.v.startsWith('R$ 400,00 (quatrocentos reais)'));
+  assert.strictEqual(v.acordo_multa.v, '10%');
+  assert.ok(v.acordo_saldo.v.startsWith('R$ 200,00'));
+  assert.ok(v.acordo_valor_descumprimento.v.startsWith('R$ 220,00'));
+  assert.ok(v.acordo_parcelas.v.includes('Entrada') && v.acordo_parcelas.v.includes('Parcela 2/2'));
+  assert.ok(v.acordo_parcelas_atrasadas.v.includes('Parcela 1/2') && !v.acordo_parcelas_atrasadas.v.includes('2/2'));
+  const sem = P.valores({p: {}, perfil: {}, hoje: '2026-12-07'});
+  assert.ok(sem.acordo_valor_total.falta && sem.acordo_parcelas_atrasadas.falta);
+  const ids = M.MODELOS.map((m) => m.id);
+  ['pad-sisbajud', 'pad-descumprimento-acordo', 'pad-acordo'].forEach((id) => assert.ok(ids.includes(id), id));
+});
+
 t('zip e unzip (ida e volta, com deflate)', async () => {
   const z = P.zip([{nome: 'a.txt', dados: 'olá, mundo'}, {nome: 'pasta/b.bin', dados: new Uint8Array([1, 2, 3])}]);
   const m = await P.unzip(z);

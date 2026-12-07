@@ -33,6 +33,13 @@ Dentro de cada processo, a aba **Petições** cria petições a partir de modelo
 - **Modelos de petição**: modelos padrão (que podem ser personalizados), modelos próprios e **importação de um .docx** já existente (vira modelo com os campos automáticos reconhecidos). O papel timbrado também pode ser copiado de um .docx.
 - Os modelos importados e as petições ficam só no navegador. **Nunca grave modelos com dados reais neste repositório.**
 
+## Painel, acordos, carteira e bens
+
+- **Painel** (página inicial): prazos vencidos, de hoje e dos próximos 7 dias de todos os processos, parcelas de acordo a vencer ou em atraso e processos parados há muito tempo. Cada prazo pode ir para o **Google Agenda** (um por um, ou todos de uma vez por arquivo .ics).
+- **Acordo** (dentro do processo): parcelas, pagamentos, atraso, saldo com multa em caso de descumprimento, lançamento dos pagamentos no cálculo e petições de homologação e de descumprimento.
+- **Carteira**: recalcula todos os processos para hoje (sem salvar, até você pedir) e baixa uma planilha para o Excel.
+- **Bens** (dentro do processo): registro das pesquisas por sistema (SISBAJUD, RENAJUD, INFOJUD, CNIB…), com o resultado e a petição sugerida.
+
 ## Índices
 
 A rotina `.github/workflows/indices.yml` roda todo dia, consulta a API SGS do Banco Central (INPC 188, IPCA 433, IGP-M 189, Selic mensal 4390, Taxa Legal 29543) e atualiza `indices.json`. Também pode ser rodada à mão em **Actions → Atualizar índices → Run workflow**.
@@ -69,6 +76,8 @@ O DataJud recebe os dados em lotes e pode atrasar alguns dias. Use como alerta: 
 - `peticoes.js`: campos automáticos, valor/data por extenso, geração e leitura de .docx (sem bibliotecas).
 - `modelos.js`: modelos padrão de petição (sem dados reais).
 - `djen.js`: busca de intimações no DJEN.
+- `agenda.js`: painel, processos parados, Google Agenda (.ics) e planilha.
+- `acordos.js`: acordos de parcelamento.
 - `indices.json`: variações mensais dos índices (gerado pela rotina).
 - `scripts/atualiza_indices.py`: script da rotina.
 - `tests/`: testes do motor, do leitor de relatórios e de ponta a ponta.

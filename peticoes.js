@@ -73,6 +73,14 @@
     {k: 'valor_custas', r: 'Despesas processuais (R$ e extenso)', g: 'Cálculo', onde: 'Cálculo → Salvar no histórico'},
     {k: 'data_calculo', r: 'Data-base do cálculo', g: 'Cálculo', onde: 'Cálculo → Salvar no histórico'},
     {k: 'resumo_calculo', r: 'Quadro-resumo do cálculo', g: 'Cálculo', bloco: true, onde: 'Cálculo → Salvar no histórico'},
+    {k: 'acordo_data', r: 'Acordo: data', g: 'Acordo', onde: 'Acordo → Registrar acordo'},
+    {k: 'acordo_evento', r: 'Acordo: evento da homologação', g: 'Acordo', onde: 'Acordo → Homologação / evento'},
+    {k: 'acordo_valor_total', r: 'Acordo: valor total (R$ e extenso)', g: 'Acordo', onde: 'Acordo → parcelas'},
+    {k: 'acordo_parcelas', r: 'Acordo: quadro de parcelas', g: 'Acordo', bloco: true, onde: 'Acordo → parcelas'},
+    {k: 'acordo_multa', r: 'Acordo: multa por descumprimento (%)', g: 'Acordo', onde: 'Acordo → Multa por descumprimento'},
+    {k: 'acordo_saldo', r: 'Acordo: saldo em aberto (R$ e extenso)', g: 'Acordo', onde: 'Acordo → parcelas'},
+    {k: 'acordo_valor_descumprimento', r: 'Acordo: saldo + multa (R$ e extenso)', g: 'Acordo', onde: 'Acordo → parcelas e multa'},
+    {k: 'acordo_parcelas_atrasadas', r: 'Acordo: quadro das parcelas não pagas', g: 'Acordo', bloco: true, onde: 'Acordo → parcelas (vencidas sem pagamento)'},
     {k: 'dados_bancarios', r: 'Dados bancários do cliente', g: 'Partes', bloco: true, onde: 'Meus dados → Clientes'},
     {k: 'por_procurador', r: '"por meio de sua advogada que esta subscreve"', g: 'Advogado', onde: 'Meus dados → Advogados'},
     {k: 'local_data', r: 'Cidade e data de hoje', g: 'Advogado', onde: 'Meus dados → Cidade'},
@@ -151,6 +159,20 @@
     pos('valor_custas', h ? esc(moedaExtenso(t.despesas)) : '');
     pos('data_calculo', h ? esc(dBR(h.dataCalculo)) : '');
     pos('resumo_calculo', h ? resumoCalculo(h) : '');
+    // acordo (ctx.acordo = {a: acordo, r: Acordos.resumo(acordo, hoje)})
+    const ac = ctx.acordo && ctx.acordo.a, ar = ctx.acordo && ctx.acordo.r;
+    const quadroParc = (L, tot) => '<table class="tab-calc"><tbody><tr><td><b>Parcela</b></td><td><b>Vencimento</b></td><td class="num"><b>Valor</b></td></tr>' +
+      L.map((x) => '<tr><td>' + esc(x.rotulo.charAt(0).toUpperCase() + x.rotulo.slice(1)) + '</td><td>' + esc(dBR(x.venc)) + '</td><td class="num">' + moeda(x.valor) + '</td></tr>').join('') +
+      '<tr class="tot"><td colspan="2"><b>Total</b></td><td class="num"><b>' + moeda(tot) + '</b></td></tr></tbody></table>';
+    const rot = (x) => x.entrada ? 'entrada' : 'parcela ' + (ac.parcelas.filter((y) => !y.entrada).indexOf(x) + 1) + '/' + ac.parcelas.filter((y) => !y.entrada).length;
+    txt('acordo_data', ac && ac.data ? dBR(ac.data) : '');
+    txt('acordo_evento', ac ? String(ac.evento || '').trim() : '');
+    pos('acordo_valor_total', ar && ar.total ? esc(moedaExtenso(ar.total)) : '');
+    pos('acordo_parcelas', ac && ac.parcelas.length ? quadroParc(ac.parcelas.map((x) => ({...x, rotulo: rot(x)})), ar.total) : '');
+    txt('acordo_multa', ar && ar.multaPct ? String(ar.multaPct).replace('.', ',') + '%' : '');
+    pos('acordo_saldo', ar ? esc(moedaExtenso(ar.saldo)) : '');
+    pos('acordo_valor_descumprimento', ar ? esc(moedaExtenso(ar.totalDescumprimento)) : '');
+    pos('acordo_parcelas_atrasadas', ar && ar.atrasadas.length ? quadroParc(ar.atrasadas, ar.atrasadas.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : '');
     pos('dados_bancarios', cli && cli.banco ? linhasHtml(cli.banco, 'c') : '');
     pos('por_procurador', advs.length ? esc(porProcurador(advs)) : '');
     pos('local_data', perfil.cidade && hoje ? esc(String(perfil.cidade).trim() + ', ' + dataExtenso(hoje) + '.') : '');

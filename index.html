@@ -66,6 +66,8 @@ header nav .sep{width:1px;height:22px;background:currentColor;opacity:.25;margin
 <header>
   <button class="marca" id="bInicio" title="Página inicial"><svg class="logo" viewBox="0 0 74 54" aria-hidden="true" focusable="false"><defs><mask id="nx-corte" maskUnits="userSpaceOnUse" x="0" y="0" width="74" height="54"><rect width="74" height="54" fill="#fff"/><path d="M27.5 14 L46.5 38.1" stroke="#000" stroke-width="9.6" stroke-linecap="round"/></mask></defs><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10.5 H20.5 M53.5 10.5 H65" stroke-width="2"/><path d="M9.8 11.5 L2.6 30 M9.8 11.5 L17 30 M64.2 11.5 L57 30 M64.2 11.5 L71.4 30" stroke-width="1.6"/><path d="M24 44 A6.25 6.25 0 0 0 36.5 44 V27" stroke-width="5" mask="url(#nx-corte)"/><path d="M50 10 A6 6 0 0 0 38 10 V33" stroke-width="5" mask="url(#nx-corte)"/><path d="M24 44 V9.5 L50 42.5 V10" stroke-width="5"/></g><g fill="currentColor"><circle cx="9" cy="10.5" r="1.3"/><circle cx="65" cy="10.5" r="1.3"/><path d="M1 30 H18.6 A8.8 7 0 0 1 1 30 Z"/><path d="M55.4 30 H73 A8.8 7 0 0 1 55.4 30 Z"/></g></svg><span class="marca-txt"><h1>Nexo</h1><span>Processos · cálculos · petições · intimações</span></span></button>
   <nav aria-label="Menu principal">
+    <button class="nv" id="bPainel" data-tela="painel">Painel</button>
+    <button class="nv" id="bCarteira" data-tela="carteira">Carteira</button>
     <button class="nv" id="bIntim" data-tela="intimacoes">Intimações<span id="intBadge" class="badge" hidden></span></button>
     <button class="nv" id="bModelos" data-tela="modelos">Modelos de petição</button>
     <button class="nv" id="bPerfil" data-tela="perfil">Meus dados</button>
@@ -133,6 +135,20 @@ label.f textarea{min-height:80px;resize:vertical}
 .titulo{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:6px}
 .titulo h2{margin:0;font-size:24px;line-height:1.15;overflow-wrap:anywhere}
 .ultcalc{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:10px;padding:10px 14px;margin:6px 0 10px;font-size:15px}
+.kpis{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 14px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;color:var(--muted)}
+.kpi b{color:var(--ink);font-size:16px}.kpi.venc{border-color:var(--bad)}.kpi.venc b{color:var(--bad)}.kpi.prox{border-color:var(--warn)}.kpi.prox b{color:var(--warn)}
+.gr{margin:14px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.gr.venc{color:var(--bad)}.gr.prox{color:var(--warn)}
+summary.gr{cursor:pointer;display:list-item}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--muted)}.chk input[type=checkbox]{width:18px;height:18px}
+.chk input[type=number],select#cFiltro{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.nw{white-space:nowrap}
+.sist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.si{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.res-positiva,.res-parcial{color:var(--acc);font-weight:600}.res-negativa{color:var(--bad);font-weight:600}.res-requerida,.res-deferida{color:var(--warn);font-weight:600}
+[data-acordo] select[data-ack]{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.tbl tr.tot td{border-top:2px solid var(--line)}
 .aviso{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px;margin:8px 0}
 </style>
 <main id="main"></main>
@@ -307,10 +323,12 @@ table.ass td p{text-indent:0;text-align:center}
 <div id="impPet"></div>
 
 <script src="calc.js?v=20261207b"></script>
-<script src="peticoes.js?v=20261206c"></script>
-<script src="modelos.js?v=20261206b"></script>
+<script src="peticoes.js?v=20261207a"></script>
+<script src="modelos.js?v=20261207b"></script>
 <script src="djen.js?v=20261206d"></script>
 <script src="prazos.js?v=20261206a"></script>
+<script src="agenda.js?v=20261207a"></script>
+<script src="acordos.js?v=20261207a"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -384,6 +402,8 @@ function migrarPet(p) {
   ['juizo', 'autosOriginarios', 'qualifAtivo', 'qualifPassivo'].forEach((k) => { if (typeof p[k] !== 'string') p[k] = ''; });
   if (!p.tratamento) p.tratamento = 'neutro';
   (p.historico || []).forEach((h) => { if (!h.id) h.id = 'h' + uid(); }); // a petição guarda qual cálculo usou
+  if (!Array.isArray(p.acordos)) p.acordos = []; // acordos de parcelamento (07/12/2026)
+  if (!Array.isArray(p.bens)) p.bens = [];       // pesquisa de bens por sistema (07/12/2026)
 }
 function garantirPet() {
   const pf = db.perfil = Object.assign({advogados: [], cidade: '', email: '', telefone: '', clientes: []}, db.perfil || {});
@@ -478,7 +498,7 @@ function novoProcesso() {
   return {id: uid(), numero: '', partes: '', ativo: '', passivo: '', origem: 'execucao', fase: FASES[0], prazo: {descricao: '', data: ''}, anotacoes: '', criado: hoje(),
     criterio: {versao: 2, fonte: '', indices: [], fonteCorrecao: '', jurosTipo: 'fixo', juros: '', jurosNegativo: 'zerar', fonteJuros: '', multa: '', fonteMulta: '', multaDemonstracao: '', obs: ''},
     parcelas: [], pagamentos: [], despesas: [], honorarios: [], acrescimos: [], historico: [], valorAnterior: {data: '', valor: ''}, obsFinais: '',
-    juizo: '', autosOriginarios: '', qualifAtivo: '', qualifPassivo: '', tratamento: 'neutro', peticoes: []};
+    juizo: '', autosOriginarios: '', qualifAtivo: '', qualifPassivo: '', tratamento: 'neutro', peticoes: [], acordos: [], bens: []};
 }
 const proc = () => db.processos.find((p) => p.id === atual);
 const soDig = (s) => String(s || '').replace(/\D/g, '');
@@ -522,15 +542,141 @@ function prazoInfo(p) {
 }
 function prazoHtml(p) { const z = prazoInfo(p); return z ? '<div class="pz ' + z.cls + '">' + esc(z.desc) + ': ' + dBR(z.data) + ' (' + z.txt + ')</div>' : ''; }
 
+// ---------- painel (página inicial) ----------
+// Prazos de todos os processos e parcelas de acordo, por urgência; processos parados; exportação para agenda.
+const temAgenda = () => typeof Agenda !== 'undefined' && typeof Agenda.grupos === 'function';
+const temAcordos = () => typeof Acordos !== 'undefined' && typeof Acordos.resumo === 'function';
+const cfg = () => (db.config = Object.assign({diasParado: 90, agendaParte: false, janela: 7}, db.config || {}));
+const diasTxt = (n) => n + (n === 1 ? ' dia' : ' dias');
+function linhaEvento(e) {
+  const quando = e.dias < 0 ? 'vencido há ' + diasTxt(-e.dias) : e.dias === 0 ? 'hoje' : 'em ' + diasTxt(e.dias);
+  return '<tr><td class="nw"><b>' + dBR(e.data) + '</b><div class="hint" style="margin:0">' + quando + '</div></td>' +
+    '<td>' + esc(e.titulo) + (e.valor ? ' · ' + brl(e.valor) : '') +
+    '<div class="hint" style="margin:0">' + esc(e.numero || 'Sem número') + (e.passivo ? ' · ' + esc(e.passivo) : '') + '</div></td>' +
+    '<td class="num nw"><button class="btn sm pri" data-pnabrir="' + esc(e.pid) + '" data-pnaba="' + (e.tipo === 'acordo' ? 'acordo' : 'processo') + '">Abrir</button> ' +
+    '<a class="btn sm" target="_blank" rel="noopener" title="Abre o Google Agenda com o evento preenchido; confira e salve" href="' + esc(Agenda.linkGoogle(e, {comParte: cfg().agendaParte})) + '">+ Google Agenda</a></td></tr>';
+}
+const tabEventos = (L, vazio) => L.length ? '<div class="scroll"><table class="tbl"><tbody>' + L.map(linhaEvento).join('') + '</tbody></table></div>' : '<p class="vazio">' + vazio + '</p>';
+function telaPainel() {
+  const c = cfg(), evs = Agenda.eventos(db.processos), g = Agenda.grupos(evs, hoje(), c.janela);
+  const par = Agenda.parados(db.processos, db.djen.itens, hoje(), c.diasParado);
+  const futuros = evs.filter((e) => e.data >= hoje());
+  const chip = (n, t, cls) => '<span class="kpi ' + (n ? cls : '') + '"><b>' + n + '</b> ' + t + '</span>';
+  $('#main').innerHTML =
+    '<div class="titulo"><h2>Painel</h2><span class="hint" style="margin:0">' + esc(typeof Peticoes !== 'undefined' ? Peticoes.dataExtenso(hoje()) : dBR(hoje())) + '</span></div>' +
+    '<div class="kpis">' + chip(g.vencidos.length, 'vencido(s)', 'venc') + chip(g.hoje.length, 'para hoje', 'prox') + chip(g.proximos.length, 'nos próximos ' + c.janela + ' dias', 'prox') + chip(par.length, 'processo(s) parado(s)', 'prox') +
+    '<button class="btn sm" id="bIrCarteira" style="margin-left:auto">Carteira e relatório →</button></div>' +
+    '<div class="card"><h3>Prazos e vencimentos</h3>' +
+    '<h4 class="gr venc">Vencidos</h4>' + tabEventos(g.vencidos, 'Nenhum prazo vencido.') +
+    '<h4 class="gr prox">Hoje</h4>' + tabEventos(g.hoje, 'Nada vence hoje.') +
+    '<h4 class="gr">Próximos ' + c.janela + ' dias</h4>' + tabEventos(g.proximos, 'Nada nos próximos ' + c.janela + ' dias.') +
+    (g.depois.length ? '<details><summary class="gr">Mais adiante (' + g.depois.length + ')</summary>' + tabEventos(g.depois, '') + '</details>' : '') +
+    '<p class="hint">Prazos vêm do "Prazo em curso" de cada processo; vencimentos, das parcelas em aberto dos acordos em cumprimento. A data final continua sendo conferida no eproc.</p></div>' +
+    '<div class="card"><h3>Levar para o Google Agenda</h3>' +
+    '<p class="hint" style="margin-top:0"><b>Um por um:</b> o botão "+ Google Agenda" de cada linha abre o Google Agenda com o evento preenchido; confira e clique em Salvar.<br>' +
+    '<b>Todos de uma vez:</b> baixe o arquivo e, no Google Agenda (computador), vá em Configurações → Importar e exportar → Importar. Importar de novo não duplica os eventos que já estavam lá.</p>' +
+    '<div class="row"><button class="btn pri" id="bIcs"' + (futuros.length ? '' : ' disabled') + '>Baixar ' + futuros.length + ' evento(s) de hoje em diante (.ics)</button>' +
+    '<label class="chk"><input type="checkbox" id="cParte"' + (c.agendaParte ? ' checked' : '') + '> Incluir o nome da parte nos eventos</label></div>' +
+    '<p class="hint">Os eventos levam número do processo, descrição do prazo e data' + (c.agendaParte ? ' e o nome da parte' : '') + '. Ao enviar para o Google, esses dados passam a ficar também na sua conta Google.</p></div>' +
+    '<div class="card"><h3>Processos parados</h3>' +
+    '<div class="row" style="margin-top:0"><label class="chk">Sem movimentação há <input type="number" id="nParado" min="15" max="1000" value="' + c.diasParado + '" style="width:80px"> dias ou mais</label></div>' +
+    (par.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Processo</th><th>Situação</th><th>Última movimentação</th><th></th></tr></thead><tbody>' + par.map((x) =>
+      '<tr><td><b>' + esc(x.p.numero || 'Sem número') + '</b><div class="hint" style="margin:0">' + esc(x.p.passivo || '') + '</div></td><td>' + esc(x.p.fase || '') + '</td>' +
+      '<td>' + (x.data ? dBR(x.data) + ' · ' + esc(x.oque) + '<div class="hint pz venc" style="margin:0">há ' + diasTxt(x.dias) + '</div>' : 'Sem registro') + '</td>' +
+      '<td class="num"><button class="btn sm pri" data-pnabrir="' + esc(x.p.id) + '" data-pnaba="processo">Abrir</button></td></tr>').join('') + '</tbody></table></div>'
+      : '<p class="vazio">Nenhum processo parado há ' + c.diasParado + ' dias ou mais.</p>') +
+    '<p class="hint">Conta como movimentação: intimação no DJEN, cálculo salvo, petição criada ou protocolada, pesquisa de bens, acordo e pagamento de acordo, mudança de situação e o cadastro. Encerrados ficam de fora. Na execução, processo parado pode levar à prescrição intercorrente (art. 921, §§ 1º a 4º, CPC).</p></div>';
+  $('#bIrCarteira').onclick = () => { tela = 'carteira'; render(); window.scrollTo(0, 0); };
+  $('#cParte').onchange = (e) => { c.agendaParte = e.target.checked; salvar(); telaPainel(); };
+  $('#nParado').onchange = (e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) { c.diasParado = v; salvar(); telaPainel(); } };
+  $('#bIcs').onclick = () => baixar(new Blob([Agenda.ics(futuros, {comParte: c.agendaParte})], {type: 'text/calendar;charset=utf-8'}), 'nexo-prazos-' + hoje() + '.ics');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pnabrir]'); if (!b) return;
+  atual = b.dataset.pnabrir; tela = null; petUi = {modo: 'lista'}; aba = b.dataset.pnaba || 'processo'; render(); window.scrollTo(0, 0);
+});
+
+// ---------- carteira: atualizar todos e relatório ----------
+let carteira = {filtro: '', encerrados: false, res: null}; // res: {data, porId: {pid: {total, erros}}}
+function procsCarteira() {
+  return db.processos.filter((p) => (carteira.encerrados || !Agenda.encerrado(p)) && (!carteira.filtro || p.fase === carteira.filtro))
+    .sort((a, b) => (a.numero || '').localeCompare(b.numero || ''));
+}
+function recalcularTodos() {
+  const porId = {};
+  procsCarteira().forEach((p) => {
+    const erros = validar(p);
+    if (erros.length) { porId[p.id] = {erros}; return; }
+    try { const r = Calc.calcular(critParaCalc(p), hoje(), indices); porId[p.id] = {total: r.totais.total, r}; } catch (e) { porId[p.id] = {erros: ['Erro no cálculo: ' + e.message]}; }
+  });
+  carteira.res = {data: hoje(), porId};
+}
+function linhaCarteira(p) {
+  const u = p.historico[p.historico.length - 1], x = carteira.res && carteira.res.porId[p.id];
+  const mov = Agenda.ultimaMov(p, db.djen.itens);
+  const ac = temAcordos() ? (p.acordos || []).filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').pop() : null;
+  const rs = ac ? Acordos.resumo(ac, hoje()) : null;
+  return {p, u, x, mov, rs, dif: x && x.total !== undefined && u ? x.total - u.total : null};
+}
+function telaCarteira() {
+  const usadas = [...new Set([...FASES, ...db.processos.map((p) => p.fase).filter(Boolean)])];
+  const L = procsCarteira().map(linhaCarteira);
+  const somaU = L.reduce((s, l) => s + (l.u ? l.u.total : 0), 0), somaX = L.reduce((s, l) => s + (l.x && l.x.total || 0), 0);
+  const nCalc = L.filter((l) => l.x && l.x.total !== undefined).length, nErro = L.filter((l) => l.x && l.x.erros).length;
+  const semIdx = !indices || !Object.keys(indices).length;
+  $('#main').innerHTML =
+    '<div class="titulo"><h2>Carteira</h2><button class="btn sm" id="bVoltaPainel">← Painel</button></div>' +
+    '<div class="card"><div class="row" style="margin-top:0">' +
+    '<select id="cFiltro" aria-label="Situação"><option value="">Todas as situações</option>' + usadas.map((f) => '<option' + (f === carteira.filtro ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select>' +
+    '<label class="chk"><input type="checkbox" id="cEnc"' + (carteira.encerrados ? ' checked' : '') + '> Incluir encerrados</label>' +
+    '<button class="btn pri" id="bRecalc"' + (semIdx ? ' disabled title="Os índices ainda não carregaram"' : '') + '>Atualizar todos para hoje</button>' +
+    '<button class="btn" id="bPlanilha">Baixar planilha (Excel)</button>' +
+    (carteira.res && nCalc ? '<button class="btn" id="bSalvarTodos">Salvar no histórico (' + nCalc + ')</button>' : '') + '</div>' +
+    '<p class="hint">"Atualizar todos" recalcula cada processo desde a origem para ' + dBR(hoje()) + ', sem salvar nada. Confira e, se quiser, salve tudo no histórico de uma vez. Processos com pendência no cálculo aparecem com o motivo.</p>' +
+    (carteira.res ? '<p class="hint"><b>' + nCalc + '</b> calculado(s)' + (nErro ? ', <b>' + nErro + '</b> com pendência' : '') + '.</p>' : '') + '</div>' +
+    '<div class="card scroll"><table class="tbl cart"><thead><tr><th>Processo</th><th>Situação / prazo</th><th class="num">Último salvo</th><th class="num">Hoje</th><th class="num">Diferença</th><th>Última movimentação</th><th></th></tr></thead><tbody>' +
+    (L.length ? L.map((l) => '<tr><td><b>' + esc(l.p.numero || 'Sem número') + '</b><div class="hint" style="margin:0">' + esc(l.p.passivo || '') + '</div></td>' +
+      '<td>' + esc(l.p.fase || '') + prazoHtml(l.p) + (l.rs ? '<div class="hint" style="margin:0">Acordo: saldo ' + brl(l.rs.saldo) + (l.rs.atrasadas.length ? ' · <span class="pz venc">' + l.rs.atrasadas.length + ' em atraso</span>' : '') + '</div>' : '') + '</td>' +
+      '<td class="num">' + (l.u ? brl(l.u.total) + '<div class="hint" style="margin:0">' + dBR(l.u.dataCalculo) + '</div>' : '—') + '</td>' +
+      '<td class="num">' + (l.x ? (l.x.erros ? '<span class="pz venc" title="' + esc(l.x.erros.join('\n')) + '">pendência</span>' : '<b>' + brl(l.x.total) + '</b>') : '') + '</td>' +
+      '<td class="num">' + (l.dif !== null ? '<span class="dif ' + (l.dif > 0.005 ? 'down' : '') + '">' + (l.dif > 0.005 ? '+' : '') + brl(l.dif) + '</span>' : '') + '</td>' +
+      '<td>' + (l.mov ? dBR(l.mov.data) + '<div class="hint" style="margin:0">' + esc(l.mov.oque) + '</div>' : '') + '</td>' +
+      '<td class="num"><button class="btn sm" data-pnabrir="' + esc(l.p.id) + '" data-pnaba="' + (l.x && l.x.erros ? 'criterio' : 'calculo') + '">Abrir</button></td></tr>').join('')
+      : '<tr><td colspan="7" class="vazio">Nenhum processo nesta situação.</td></tr>') +
+    (L.length ? '<tr class="tot"><td colspan="2"><b>' + L.length + ' processo(s)</b></td><td class="num"><b>' + brl(somaU) + '</b></td><td class="num"><b>' + (carteira.res ? brl(somaX) : '') + '</b></td><td colspan="3"></td></tr>' : '') +
+    '</tbody></table></div>';
+  $('#bVoltaPainel').onclick = () => { tela = 'painel'; render(); };
+  $('#cFiltro').onchange = (e) => { carteira.filtro = e.target.value; carteira.res = null; telaCarteira(); };
+  $('#cEnc').onchange = (e) => { carteira.encerrados = e.target.checked; carteira.res = null; telaCarteira(); };
+  $('#bRecalc').onclick = () => { recalcularTodos(); telaCarteira(); };
+  const bs = $('#bSalvarTodos');
+  if (bs) bs.onclick = async () => {
+    const ok = L.filter((l) => l.x && l.x.r);
+    if (!confirm('Salvar no histórico o cálculo de hoje de ' + ok.length + ' processo(s)? Os que já têm cálculo igual salvo hoje não são duplicados.')) return;
+    ok.forEach((l) => guardarCalculo(l.p, carteira.res.data, l.x.r)); await salvar(true); render();
+  };
+  $('#bPlanilha').onclick = () => {
+    const cab = ['Número', 'Polo ativo', 'Polo passivo', 'Origem', 'Situação', 'Prazo', 'Data do prazo', 'Último cálculo salvo (R$)', 'Data-base', 'Valor atualizado (R$)', 'Atualizado em', 'Diferença (R$)', 'Acordo: saldo (R$)', 'Acordo: parcelas em atraso', 'Última movimentação', 'Data da movimentação', 'Pendências'];
+    const linhas = L.map((l) => [l.p.numero || '', l.p.ativo || '', l.p.passivo || '', ORIGENS[l.p.origem] || '', l.p.fase || '', (l.p.prazo || {}).descricao || '', {data: (l.p.prazo || {}).data || ''},
+      l.u ? l.u.total : null, {data: l.u ? l.u.dataCalculo : ''}, l.x && l.x.total !== undefined ? l.x.total : null, {data: l.x && l.x.total !== undefined ? carteira.res.data : ''}, l.dif,
+      l.rs ? l.rs.saldo : null, l.rs ? String(l.rs.atrasadas.length) : '', l.mov ? l.mov.oque : '', {data: l.mov ? l.mov.data : ''}, l.x && l.x.erros ? l.x.erros.join(' ') : '']);
+    baixar(new Blob([Agenda.csv(cab, linhas)], {type: 'text/csv;charset=utf-8'}), 'nexo-carteira-' + hoje() + '.csv');
+  };
+}
+
 // ---------- telas ----------
 function render() {
   renderLista();
-  document.querySelectorAll('header [data-tela]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tela === tela)));
+  if (tela === 'painel') atual = null;
+  const telaAtiva = tela || (proc() ? null : 'painel');
+  document.querySelectorAll('header [data-tela]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tela === telaAtiva)));
   atualizarBadge();
   if (tela === 'intimacoes') return telaIntimacoes();
   if (tela === 'perfil') return telaPerfil();
   if (tela === 'modelos') return telaModelos();
   const p = proc();
+  if (tela === 'carteira') return telaCarteira();
+  if (!p && db.processos.length && temAgenda()) return telaPainel();
   if (!p) {
     $('#main').innerHTML = '<div class="inicio">' + $('.marca .logo').outerHTML.replace('class="logo"', 'class="logo-grande"') + '<h2>Escolha um processo para trabalhar</h2><p>Selecione na lista à esquerda (ou cadastre um novo). Em cada processo: <b>cálculo</b> desde a origem, <b>petições</b> a partir dos modelos e <b>intimações</b> do DJEN.</p><button class="btn pri" id="bNovo2">+ Novo processo</button>' +
       (!db.perfil.advogados.length ? '<p class="hint" style="margin-top:18px">Primeira vez? Preencha <b>Meus dados</b> (advogado, cidade, timbre): eles entram automaticamente nas petições.</p>' : '') + '</div>';
@@ -541,7 +687,9 @@ function render() {
   const dUlt = ult ? diasDesde(ult.dataCalculo) : 0;
   const nInt = intimDe(p).length, nNovas = novasDe(p);
   const sec = secaoDe(aba); if (sec === 'calculo') ultAbaCalc = aba;
-  const secoes = [['processo', 'Processo'], ['calculo', 'Cálculo'], ['peticoes', 'Petições (' + p.peticoes.length + ')'], ['intimacoes', 'Intimações (' + nInt + ')' + (nNovas ? '<span class="badge">' + nNovas + '</span>' : '')]];
+  const acAtraso = temAcordos() ? p.acordos.filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').reduce((s, a) => s + Acordos.resumo(a, hoje()).atrasadas.length, 0) : 0;
+  const secoes = [['processo', 'Processo'], ['calculo', 'Cálculo'], ['peticoes', 'Petições (' + p.peticoes.length + ')'], ['intimacoes', 'Intimações (' + nInt + ')' + (nNovas ? '<span class="badge">' + nNovas + '</span>' : '')],
+    ['acordo', 'Acordo' + (p.acordos.length ? ' (' + p.acordos.length + ')' : '') + (acAtraso ? '<span class="badge" title="Parcela(s) em atraso">' + acAtraso + '</span>' : '')], ['bens', 'Bens (' + p.bens.length + ')']];
   const subs = [['criterio', '1. Critério'], ['parcelas', '2. Parcelas (' + p.parcelas.length + ')'], ['eventos', '3. Pagamentos e acréscimos'], ['calculo', '4. Resultado e memória']];
   $('#main').innerHTML =
     '<div class="titulo"><h2>' + esc(p.numero || 'Novo processo') + '</h2><button class="btn sm del noprint" id="bExcluir">Excluir processo</button></div>' +
@@ -549,7 +697,7 @@ function render() {
     '<div class="secoes noprint" role="tablist" aria-label="O que fazer neste processo">' + secoes.map(([k, t]) => '<button role="tab" data-sec="' + k + '" aria-selected="' + (sec === k) + '">' + t + '</button>').join('') + '</div>' +
     (sec === 'calculo' ? '<div class="tabs sub" role="tablist" aria-label="Etapas do cálculo">' + subs.map(([k, t]) => '<button role="tab" data-aba="' + k + '" aria-selected="' + (aba === k) + '">' + t + '</button>').join('') + '</div>' : '') +
     '<div id="painel"' + (sec === 'calculo' ? '' : ' style="padding-top:16px"') + '></div>';
-  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc, peticoes: telaPeticoes})[aba](p);
+  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc, peticoes: telaPeticoes, acordo: telaAcordo, bens: telaBens})[aba](p);
   const ba = $('#bAtualizar');
   if (ba) ba.onclick = () => { aba = 'calculo'; render(); const d = $('#dCalc'); if (d && d.value !== hoje()) { d.value = hoje(); calcular(p); } window.scrollTo(0, 0); };
 }
@@ -843,6 +991,142 @@ function telaEventos(p) {
   });
 }
 
+// ---------- acordos de parcelamento ----------
+const SIT_ACORDO = {cumprimento: 'Em cumprimento', descumprido: 'Descumprido', quitado: 'Quitado'};
+const FASE_ACORDO = 'Acordo/parcelamento em cumprimento';
+let acUi = {novo: false};
+const acordoAtual = (p) => (p.acordos || []).filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').pop() || (p.acordos || [])[p.acordos.length - 1] || null;
+function acordoCtx(p) { const a = temAcordos() ? acordoAtual(p) : null; return a ? {a, r: Acordos.resumo(a, hoje())} : null; }
+function irPeticao(p, modeloId) { aba = 'peticoes'; petUi = {modo: 'escolher', sugestao: modeloId}; render(); window.scrollTo(0, 0); }
+function formNovoAcordo(p) {
+  return '<div class="card"><h3>Registrar acordo</h3><div class="grid">' +
+    campo('Data do acordo', '<input type="date" id="naData" value="' + hoje() + '">') +
+    campo('Valor total do acordo (R$)', '<input id="naTotal" inputmode="decimal" placeholder="Opcional">', 'Sem valor da parcela, divide o total (menos a entrada) pelo número de parcelas.') +
+    campo('Multa por descumprimento (% sobre o saldo)', '<input id="naMulta" inputmode="decimal" placeholder="Ex.: 10">') +
+    '</div><div class="grid" style="margin-top:12px">' +
+    campo('Entrada (R$)', '<input id="naEnt" inputmode="decimal" placeholder="0">') + campo('Vencimento da entrada', '<input type="date" id="naEntD">') +
+    '</div><div class="grid" style="margin-top:12px">' +
+    campo('Número de parcelas', '<input type="number" id="naN" min="0" max="240" value="1">') + campo('Valor de cada parcela (R$)', '<input id="naV" inputmode="decimal">') +
+    campo('Vencimento da 1ª parcela', '<input type="date" id="naPri">', 'As demais vencem no mesmo dia dos meses seguintes.') +
+    '</div><div class="row"><button class="btn pri" id="bGerarAc">Gerar parcelas</button>' + (p.acordos.length ? '<button class="btn" id="bCancAc">Cancelar</button>' : '') + '<span id="naMsg" class="hint" style="margin:0"></span></div></div>';
+}
+function cartaoAcordo(p, a, i) {
+  const r = Acordos.resumo(a, hoje()), sit = a.situacao || 'cumprimento';
+  const novos = Acordos.pagamentosNovos(a, p.pagamentos).length;
+  const st = (x) => x.pagoEm ? '<span class="tag">Paga em ' + dBR(x.pagoEm) + '</span>' : !x.venc ? '' : x.venc < hoje() ? '<span class="pz venc">vencida há ' + diasTxt(Agenda.entre(x.venc, hoje())) + '</span>' : x.venc === hoje() ? '<span class="pz prox">vence hoje</span>' : '<span class="hint" style="margin:0">a vencer</span>';
+  return '<div class="card" data-acordo="' + i + '"><div class="titulo"><h3 style="margin:0">Acordo de ' + (dBR(a.data) || '—') + '</h3>' +
+    '<select data-ack="situacao" aria-label="Situação do acordo">' + Object.entries(SIT_ACORDO).map(([k, t]) => '<option value="' + k + '"' + (sit === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>' +
+    '<div class="kpis"><span class="kpi"><b>' + brl(r.total) + '</b> total</span><span class="kpi"><b>' + brl(r.pago) + '</b> pago (' + r.pagas + '/' + r.qtd + ')</span><span class="kpi"><b>' + brl(r.saldo) + '</b> saldo</span>' +
+    '<span class="kpi' + (r.atrasadas.length ? ' venc' : '') + '"><b>' + r.atrasadas.length + '</b> em atraso</span></div>' +
+    (sit === 'cumprimento' && r.atrasadas.length ? '<div class="aviso"><b>Parcela(s) sem pagamento registrado:</b> ' + r.atrasadas.map((x) => x.rotulo + ' (' + dBR(x.venc) + ', há ' + diasTxt(x.dias) + ')').join('; ') + '.<br>Se não houve pagamento, o valor em caso de descumprimento é <b>' + brl(r.saldo) + '</b> de saldo' + (r.multaPct ? ' + <b>' + brl(r.multa) + '</b> de multa (' + num(r.multaPct, r.multaPct % 1 ? 2 : 0) + '%) = <b>' + brl(r.totalDescumprimento) + '</b>' : '') + ' (valores nominais, sem correção).</div>' : '') +
+    (sit === 'cumprimento' && r.quitado ? '<div class="aviso">Todas as parcelas estão pagas. <button class="btn sm" data-acquit="1">Marcar acordo como quitado</button></div>' : '') +
+    '<div class="grid">' + campo('Homologação / evento', '<input data-ack="evento" value="' + esc(a.evento || '') + '" placeholder="Ex.: evento 45">') +
+    campo('Multa por descumprimento (%)', '<input data-ack="multa" inputmode="decimal" value="' + esc(a.multa || '') + '">') +
+    campo('Observações', '<input data-ack="obs" value="' + esc(a.obs || '') + '">') + '</div>' +
+    '<div class="scroll" style="margin-top:12px"><table class="tbl"><thead><tr><th>Nº</th><th>Vencimento</th><th class="num">Valor (R$)</th><th>Pago em</th><th class="num">Valor pago (R$)</th><th>Situação</th><th></th></tr></thead><tbody>' +
+    (a.parcelas.length ? a.parcelas.map((x, j) => '<tr><td class="nw">' + esc(Acordos.rotulo(a, x)) + '</td><td><input type="date" data-acp="' + j + '" data-k="venc" value="' + esc(x.venc || '') + '" style="width:160px"></td>' +
+      '<td class="num"><input data-acp="' + j + '" data-k="valor" inputmode="decimal" value="' + esc(x.valor === '' ? '' : num(x.valor)) + '" style="width:120px;text-align:right"></td>' +
+      '<td><input type="date" data-acp="' + j + '" data-k="pagoEm" value="' + esc(x.pagoEm || '') + '" style="width:160px"></td>' +
+      '<td class="num"><input data-acp="' + j + '" data-k="valorPago" inputmode="decimal" value="' + esc(x.valorPago === '' || x.valorPago === undefined ? '' : num(x.valorPago)) + '" placeholder="o mesmo" style="width:120px;text-align:right"></td>' +
+      '<td>' + st(x) + '</td><td class="num nw">' + (x.pagoEm ? '' : '<button class="btn sm" data-acpg="' + j + '">Paga hoje</button> ') + '<button class="btn sm del" data-acdel="' + j + '">Remover</button></td></tr>').join('')
+      : '<tr><td colspan="7" class="vazio">Nenhuma parcela.</td></tr>') + '</tbody></table></div>' +
+    '<div class="row"><button class="btn sm" data-acadd="1">+ Parcela</button>' +
+    (novos ? '<button class="btn sm pri" data-aclancar="1" title="Os pagamentos do acordo passam a abater o débito original na aba Cálculo">Lançar ' + novos + ' pagamento(s) no cálculo</button>' : '') +
+    '<button class="btn sm" data-acpet="pad-acordo">Petição de homologação</button>' +
+    (r.atrasadas.length || sit === 'descumprido' ? '<button class="btn sm" data-acpet="pad-descumprimento-acordo">Petição de descumprimento</button>' : '') +
+    (sit === 'cumprimento' && p.fase !== FASE_ACORDO ? '<button class="btn sm" data-acfase="1">Situação do processo: "' + FASE_ACORDO + '"</button>' : '') +
+    '<button class="btn sm del" data-acexc="1" style="margin-left:auto">Excluir acordo</button></div></div>';
+}
+function telaAcordo(p) {
+  if (!temAcordos()) { $('#painel').innerHTML = '<div class="aviso">O módulo de acordos não carregou. Recarregue a página com Ctrl+F5.</div>'; return; }
+  const emCurso = p.acordos.some((a) => (a.situacao || 'cumprimento') === 'cumprimento');
+  $('#painel').innerHTML = (!p.acordos.length || acUi.novo ? formNovoAcordo(p) : '') +
+    p.acordos.map((a, i) => [a, i]).reverse().map(([a, i]) => cartaoAcordo(p, a, i)).join('') +
+    (p.acordos.length && !acUi.novo ? '<div class="row">' + (emCurso ? '' : '<button class="btn" id="bNovoAc">+ Novo acordo</button>') + '</div>' : '') +
+    '<p class="hint">As parcelas em aberto aparecem no Painel, com vencimento. "Lançar pagamentos no cálculo" leva as parcelas pagas para Pagamentos (aba Cálculo), para abater do débito original se a execução for retomada. O saldo e a multa do acordo são nominais: se o acordo previr correção, faça pelo cálculo.</p>';
+  const nv = $('#bNovoAc'); if (nv) nv.onclick = () => { acUi.novo = true; render(); };
+  const cc = $('#bCancAc'); if (cc) cc.onclick = () => { acUi.novo = false; render(); };
+  const ga = $('#bGerarAc');
+  if (ga) ga.onclick = () => {
+    const o = {entrada: parseBR($('#naEnt').value), dataEntrada: $('#naEntD').value, n: $('#naN').value, valor: parseBR($('#naV').value), primeira: $('#naPri').value, total: parseBR($('#naTotal').value)};
+    const parc = Acordos.gerar(o);
+    if (!parc.length || parc.some((x) => !(x.valor > 0))) { $('#naMsg').innerHTML = '<span class="pz venc">Informe o 1º vencimento e o valor da parcela (ou o valor total), ou a entrada com data.</span>'; return; }
+    p.acordos.push({id: uid(), data: $('#naData').value || hoje(), evento: '', situacao: 'cumprimento', multa: $('#naMulta').value.replace('.', ','), obs: '',
+      parcelas: parc.map((x) => ({id: uid(), venc: x.venc, valor: x.valor, pagoEm: '', valorPago: '', entrada: !!x.entrada}))});
+    acUi.novo = false; salvar(); render();
+  };
+  document.querySelectorAll('#painel [data-acordo]').forEach((card) => {
+    const a = p.acordos[+card.dataset.acordo];
+    card.querySelectorAll('[data-ack]').forEach((el) => el.onchange = () => { a[el.dataset.ack] = el.dataset.ack === 'multa' ? el.value.replace('.', ',') : el.value; salvar(); render(); });
+    card.querySelectorAll('[data-acp]').forEach((el) => el.onchange = () => {
+      const x = a.parcelas[+el.dataset.acp], k = el.dataset.k;
+      x[k] = (k === 'valor' || k === 'valorPago') ? (el.value.trim() === '' ? '' : parseBR(el.value)) : el.value;
+      salvar(); render();
+    });
+    card.onclick = (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      const d = t.dataset;
+      if (d.acpg) { a.parcelas[+d.acpg].pagoEm = hoje(); salvar(); render(); }
+      else if (d.acdel) { a.parcelas.splice(+d.acdel, 1); salvar(); render(); }
+      else if (d.acadd) { const u = a.parcelas[a.parcelas.length - 1]; a.parcelas.push({id: uid(), venc: u && u.venc ? Acordos.somaMeses(u.venc, 1) : '', valor: u ? u.valor : '', pagoEm: '', valorPago: ''}); salvar(); render(); }
+      else if (d.aclancar) { const n = Acordos.pagamentosNovos(a, p.pagamentos); p.pagamentos.push(...n.map((x) => ({id: uid(), ...x}))); salvar(); render(); alert(n.length + ' pagamento(s) lançado(s) em Cálculo → Pagamentos e acréscimos.'); }
+      else if (d.acpet) irPeticao(p, d.acpet);
+      else if (d.acfase) { p.fase = FASE_ACORDO; p.faseEm = hoje(); salvar(); render(); }
+      else if (d.acquit) { a.situacao = 'quitado'; salvar(); render(); }
+      else if (d.acexc && confirm('Excluir este acordo e as parcelas dele? Os pagamentos já lançados no cálculo continuam lá.')) { p.acordos.splice(+card.dataset.acordo, 1); salvar(); render(); }
+    };
+  });
+}
+
+// ---------- pesquisa de bens ----------
+// [sistema, para que serve, modelo de petição sugerido]
+const SISTEMAS_BENS = [
+  ['SISBAJUD', 'Contas e aplicações financeiras (penhora on-line)', 'pad-sisbajud'],
+  ['SISBAJUD — reiteração automática', '"Teimosinha": repete a ordem por um período', 'pad-sisbajud'],
+  ['RENAJUD', 'Veículos (restrição e penhora)', 'pad-renajud'],
+  ['INFOJUD', 'Declarações de bens à Receita Federal', 'pad-infojud'],
+  ['Imóveis (ONR/SREI)', 'Matrículas em nome do devedor', 'pad-alvara-pesquisa-bens'],
+  ['PrevJud / CAGED', 'Vínculo de emprego e benefícios', 'pad-caged-prevjud'],
+  ['CNIB', 'Indisponibilidade de bens', 'pad-cnib'],
+  ['SERASAJUD', 'Inclusão em cadastro de inadimplentes (art. 782, § 3º, CPC)', 'pad-serasajud'],
+  ['Protesto', 'Protesto da decisão (art. 517 CPC)', 'pad-protesto-decisao'],
+  ['Outro', '', ''],
+];
+const RES_BENS = {requerida: 'Requerida (aguardando decisão)', deferida: 'Deferida, aguardando resposta', positiva: 'Positiva', parcial: 'Parcial', negativa: 'Negativa'};
+function telaBens(p) {
+  const B = p.bens.map((b, i) => [b, i]).sort((x, y) => (y[0].data || '').localeCompare(x[0].data || ''));
+  const ultimo = (s) => B.map(([b]) => b).find((b) => b.sistema === s);
+  const encontrado = p.bens.filter((b) => b.resultado === 'positiva' || b.resultado === 'parcial').reduce((s, b) => s + (Number(b.valor) || 0), 0);
+  $('#painel').innerHTML =
+    '<div class="card"><h3>Situação por sistema</h3><div class="sist">' + SISTEMAS_BENS.filter((s) => s[0] !== 'Outro').map(([s, d, m]) => {
+      const u = ultimo(s);
+      return '<div class="si"><b>' + esc(s) + '</b><span class="hint" style="margin:0">' + esc(d) + '</span>' +
+        (u ? '<span class="res-' + esc(u.resultado || '') + '">' + esc(RES_BENS[u.resultado] || '') + ' · ' + (dBR(u.data) || 'sem data') + (u.data ? ' (' + (diasDesde(u.data) > 0 ? 'há ' + diasTxt(diasDesde(u.data)) : 'hoje') + ')' : '') + '</span>' : '<span class="hint" style="margin:0">Ainda não registrado</span>') +
+        '<span class="row" style="margin-top:4px"><button class="btn sm" data-bnovo="' + esc(s) + '">+ Registrar</button>' + (m ? '<button class="btn sm" data-bpet="' + esc(m) + '">Petição</button>' : '') + '</span></div>';
+    }).join('') + '</div></div>' +
+    '<div class="card"><h3>Registros</h3><div class="scroll"><table class="tbl"><thead><tr><th>Data</th><th>Sistema</th><th>Resultado</th><th class="num">Valor encontrado (R$)</th><th>Evento</th><th>Observações</th><th></th></tr></thead><tbody>' +
+    (B.length ? B.map(([b, i]) => '<tr><td><input type="date" data-bi="' + i + '" data-k="data" value="' + esc(b.data || '') + '" style="width:160px"></td>' +
+      '<td><select data-bi="' + i + '" data-k="sistema">' + SISTEMAS_BENS.map(([s]) => '<option' + (b.sistema === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></td>' +
+      '<td><select data-bi="' + i + '" data-k="resultado">' + Object.entries(RES_BENS).map(([k, t]) => '<option value="' + k + '"' + (b.resultado === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></td>' +
+      '<td class="num"><input data-bi="' + i + '" data-k="valor" inputmode="decimal" value="' + esc(b.valor === '' || b.valor === undefined ? '' : num(b.valor)) + '" style="width:120px;text-align:right"></td>' +
+      '<td><input data-bi="' + i + '" data-k="evento" value="' + esc(b.evento || '') + '" style="width:110px"></td>' +
+      '<td><input data-bi="' + i + '" data-k="obs" value="' + esc(b.obs || '') + '"></td>' +
+      '<td class="num"><button class="btn sm del" data-bdel="' + i + '">Remover</button></td></tr>').join('')
+      : '<tr><td colspan="7" class="vazio">Nenhuma pesquisa registrada.</td></tr>') + '</tbody></table></div>' +
+    '<div class="row"><button class="btn sm" data-bnovo="SISBAJUD">+ Registro</button>' + (encontrado ? '<span class="hint" style="margin:0 0 0 auto">Encontrado/bloqueado (positivas e parciais): <b>' + brl(encontrado) + '</b></span>' : '') + '</div>' +
+    '<p class="hint">Registre cada pedido (data do pedido ou da resposta) e o resultado. Serve para não repetir pedido já negativo e para demonstrar as diligências antes de uma suspensão (art. 921 CPC). Cada registro conta como movimentação no Painel. Valores encontrados não entram no cálculo: quando houver levantamento, lance em Pagamentos.</p></div>';
+  document.querySelectorAll('#painel [data-bi]').forEach((el) => el.onchange = () => {
+    const b = p.bens[+el.dataset.bi], k = el.dataset.k;
+    b[k] = k === 'valor' ? (el.value.trim() === '' ? '' : parseBR(el.value)) : el.value; salvar();
+    if (k === 'data' || k === 'resultado' || k === 'sistema') render(); else if (k === 'valor') el.value = b.valor === '' ? '' : num(b.valor);
+  });
+  $('#painel').onclick = (e) => {
+    const n = e.target.closest('[data-bnovo]'); if (n) { p.bens.push({id: uid(), data: hoje(), sistema: n.dataset.bnovo, resultado: 'requerida', valor: '', evento: '', obs: ''}); salvar(); render(); return; }
+    const t = e.target.closest('[data-bpet]'); if (t) { irPeticao(p, t.dataset.bpet); return; }
+    const d = e.target.closest('[data-bdel]'); if (d && confirm('Remover este registro?')) { p.bens.splice(+d.dataset.bdel, 1); salvar(); render(); }
+  };
+}
+
 function validar(p) {
   const e = [];
   if (!p.parcelas.some((x) => x.vencimento && Number(x.valor) > 0)) e.push('Cadastre ao menos uma parcela com vencimento e valor.');
@@ -1105,7 +1389,7 @@ function chunk(a, n) { const out = [], rows = Math.ceil(a.length / n); for (let 
 
 function ligarCampos(p) {
   document.querySelectorAll('#painel [data-k]').forEach((el) => {
-    el.oninput = () => { p[el.dataset.k] = el.value; salvar(); if (el.dataset.k === 'numero') { $('.titulo h2').textContent = el.value || 'Novo processo'; } renderLista(); };
+    el.oninput = () => { p[el.dataset.k] = el.value; if (el.dataset.k === 'fase') p.faseEm = hoje(); salvar(); if (el.dataset.k === 'numero') { $('.titulo h2').textContent = el.value || 'Novo processo'; } renderLista(); };
   });
 }
 
@@ -1246,6 +1530,12 @@ const modeloPor = (id) => todosModelos().find((m) => m.id === id);
 function sugerirModelo(texto) {
   const t = String(texto || '').toLowerCase();
   if (/embargos/.test(t) && /monit/.test(t)) return 'pad-impugnacao-embargos-monitorios';
+  if (/embargos [àa] execu/.test(t)) return 'pad-impugnacao-embargos-execucao';
+  if (/impugna[çc][ãa]o ao cumprimento/.test(t)) return 'pad-impugnacao-cumprimento';
+  if (/impenhor|desbloqueio/.test(t)) return 'pad-impenhorabilidade-bloqueio';
+  if (/cita[çc][ãa]o/.test(t) && /(negativ|n[ãa]o localizad|n[ãa]o encontrad|desconhecid|ausente)/.test(t)) return 'pad-pesquisa-endereco';
+  if (/921/.test(t) && /(arquiv|suspen)/.test(t)) return 'pad-desarquivamento';
+  if (/recolh|custas|dilig[êe]ncia do oficial/.test(t) && /(guia|comprov|prazo)/.test(t)) return 'pad-juntada-custas';
   if (/[óo]bito|falecimento|faleceu|esp[óo]lio/.test(t)) return 'pad-suspensao-inventario';
   if (/novo endere[çc]o|n[ãa]o localizad|mudou-se|endere[çc]o atualizado/.test(t)) return 'pad-intimacao-novo-endereco';
   if (/dados banc[áa]rios|alvar[áa]|transfer[êe]ncia d[oe] valor/.test(t)) return 'pad-dados-bancarios-alvara';
@@ -1555,7 +1845,7 @@ function escolherModelo(p) {
     const m = modeloPor(u.dataset.usarmod); if (!m) return;
     const sig = Peticoes.signatarios(db.perfil).map((a) => a.id);
     const cid = petUi.calculoId || (p.historico.length ? p.historico[p.historico.length - 1].id : 'nenhum');
-    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig, calculo: calcPorId(p, cid)});
+    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig, calculo: calcPorId(p, cid), acordo: acordoCtx(p)});
     const pt = {id: uid(), modeloId: m.id, titulo: m.titulo, html: Peticoes.preencher(m.html, vals), criada: hoje(), atualizada: new Date().toISOString(), status: 'rascunho', protocoladaEm: '', signatarios: sig, calculoId: cid};
     p.peticoes.push(pt); salvar(true); petUi = {modo: 'editar', id: pt.id}; render(); window.scrollTo(0, 0);
   };
@@ -1592,7 +1882,7 @@ async function editarPeticao(p, pt) {
   $('#petFolha').innerHTML = folhaHtml(tb, 'petCorpo', true);
   const corpo = $('#petCorpo'); corpo.innerHTML = pt.html;
   let tGrav = null;
-  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios, calculo: calcPorId(p, pt.calculoId)});
+  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios, calculo: calcPorId(p, pt.calculoId), acordo: acordoCtx(p)});
   const pend = () => {
     const faltas = [...corpo.querySelectorAll('.falta[data-campo]')], amarelos = [...corpo.querySelectorAll('.preencher')];
     const porCampo = new Map(); faltas.forEach((f) => porCampo.set(f.dataset.campo, f));
@@ -1830,9 +2120,10 @@ $('#busca').oninput = renderLista;
 $('#filtroFase').onchange = renderLista;
 $('#ordem').onchange = renderLista;
 $('#lista').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { atual = b.dataset.id; tela = null; petUi = {modo: 'lista'}; const pp = proc(); aba = pp && novasDe(pp) ? 'intimacoes' : pp && pp.historico.length ? 'calculo' : 'processo'; render(); window.scrollTo(0, 0); } };
-$('#bInicio').onclick = () => { tela = null; atual = null; render(); window.scrollTo(0, 0); };
+$('#bInicio').onclick = $('#bPainel').onclick = () => { tela = 'painel'; atual = null; render(); window.scrollTo(0, 0); };
 // altura do cabeçalho fixo: a lista lateral e a barra do editor se posicionam abaixo dele
 new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px')).observe(document.querySelector('header'));
+$('#bCarteira').onclick = () => pronto.then(() => { tela = 'carteira'; atual = null; render(); window.scrollTo(0, 0); });
 $('#bIntim').onclick = () => { tela = 'intimacoes'; atual = null; render(); window.scrollTo(0, 0); };
 $('#bPerfil').onclick = () => pronto.then(() => { tela = 'perfil'; atual = null; render(); window.scrollTo(0, 0); });
 $('#bModelos').onclick = () => pronto.then(() => { tela = 'modelos'; modUi = {modo: 'lista'}; atual = null; render(); window.scrollTo(0, 0); });
@@ -1862,7 +2153,7 @@ $('#main').addEventListener('click', (e) => {
   }
   const pi = e.target.closest('[data-pzign]'); if (pi) { const it = itemPor(pi.dataset.pzign); if (it) { it.prazoTratado = true; salvar(); render(); } return; }
   const sa = e.target.closest('[data-sitapl]');
-  if (sa) { const it = itemPor(sa.dataset.sitapl), p = procDe(it); if (it && p) { p.fase = Djen.situacao(it); it.sitTratada = true; salvar(true); render(); } return; }
+  if (sa) { const it = itemPor(sa.dataset.sitapl), p = procDe(it); if (it && p) { p.fase = Djen.situacao(it); p.faseEm = hoje(); it.sitTratada = true; salvar(true); render(); } return; }
   const si = e.target.closest('[data-sitign]'); if (si) { const it = itemPor(si.dataset.sitign); if (it) { it.sitTratada = true; salvar(); render(); } return; }
   if (e.target.id === 'bExcluir' && confirm('Excluir este processo? Não há como desfazer (a não ser por um backup).')) {
     db.processos = db.processos.filter((p) => p.id !== atual); atual = null; salvar(); render(); checarBackup();

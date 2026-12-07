@@ -51,12 +51,14 @@ Site estático, sem build e sem dependências de runtime.
 
 | Arquivo | Papel |
 |---|---|
-| `index.html` | Interface inteira (HTML + CSS + JS num arquivo só). ~1750 linhas. |
+| `index.html` | Interface inteira (HTML + CSS + JS num arquivo só). ~2100 linhas. |
 | `calc.js` | Motor de cálculo e leitor de relatórios. UMD: `window.Calc` no navegador, `require` no Node. |
 | `djen.js` | Busca de intimações no DJEN (§11.1). UMD: `window.Djen` / `require`. Carregado com `?v=` como o `calc.js`. |
 | `prazos.js` | Contagem de prazos em dias úteis a partir da disponibilização no DJEN (§11.2). UMD: `window.Prazos`. |
 | `peticoes.js` | Petições (§14): campos automáticos, extenso, preenchimento de modelos, ZIP, HTML→DOCX, leitura de .docx. UMD: `window.Peticoes`. |
 | `modelos.js` | Modelos padrão de petição (§14.2). UMD: `window.Modelos`. |
+| `agenda.js` | Painel (§15): eventos de prazo e de acordo, processos parados, link do Google Agenda, `.ics`, planilha CSV. UMD: `window.Agenda`. |
+| `acordos.js` | Acordos de parcelamento (§15.2): gerar parcelas, resumo, descumprimento, pagamentos para o cálculo. UMD: `window.Acordos`. |
 | `indices.json` | Valores mensais (%) de INPC, IPCA, IGP-M, Selic e Taxa Legal. **Gerado pela Action**, não editar à mão. |
 | `scripts/atualiza_indices.py` | Baixa as séries do BCB (SGS) e grava `indices.json`. |
 | `.github/workflows/indices.yml` | Roda o script todo dia 12:17 UTC (9h17 Brasília), à mão e em push do script. |
@@ -269,7 +271,7 @@ petições e imagens do timbre). Migração automática da chave antiga do local
 (apagada só depois de reler o que foi gravado); sem IndexedDB, cai no localStorage. A inicialização é
 assíncrona (`const pronto = carregar()`); `window.__ac = {dados(), substituir(d)}` existe para os testes.
 
-Conteúdo → `{processos:[...], ultimoBackup:'AAAA-MM-DD'|null, djen:{...}, perfil:{...}, modelos:[...]}` (perfil/modelos: §14).
+Conteúdo → `{processos:[...], ultimoBackup:'AAAA-MM-DD'|null, djen:{...}, perfil:{...}, modelos:[...], config:{diasParado, agendaParte, janela}}` (perfil/modelos: §14; config: §15).
 
 ```js
 djen = {oab, uf, ultimaBusca:'AAAA-MM-DD'|'', itens:[{id /*do DJEN*/, data, tribunal, tipo, documento,
@@ -291,6 +293,10 @@ processo = {
   pagamentos: [{id, data, valor, descricao}], despesas: [...],
   acrescimos: [{id, ativo, descricao, percentual, fonte}],
   historico: [{dataCalculo, total, salvoEm, totais, snap, idx}],
+  faseEm,      // data da última mudança de situação (conta como movimentação no Painel)
+  acordos: [{id, data, evento, situacao:'cumprimento'|'descumprido'|'quitado', multa, obs,
+             parcelas:[{id, venc, valor, pagoEm, valorPago /*'' = o mesmo valor*/, entrada}]}],
+  bens: [{id, data, sistema, resultado:'requerida'|'deferida'|'positiva'|'parcial'|'negativa', valor, evento, obs}],
   valorAnterior: {data, valor}   // valor apresentado nos autos pelo método antigo (comparação)
 }
 ```
@@ -396,7 +402,7 @@ Impressão (lições):
 ## 10. Testes e fluxo de trabalho
 
 ```bash
-npm test                 # calc, leitor, djen, prazos, peticoes (Node) e datajud_test.py (Python); nenhum usa rede
+npm test                 # calc, leitor, djen, prazos, peticoes, agenda (Node) e datajud_test.py (Python); nenhum usa rede
 python tests/e2e.py      # requer: pip install playwright && python -m playwright install chromium
 python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file://: indices.json não carrega)
 ```
@@ -412,6 +418,9 @@ python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file:
   processo antigo + reimpressão exata do histórico antigo; petições (perfil, logo, criar do modelo,
   preencher marcador, extenso, recarregar, Word `peticao.docx` validado, PDF `peticao.pdf`, salvar como
   modelo, importar .docx fictício); migração localStorage→IndexedDB; timbre copiado de .docx. Playwright instalado nesta máquina em 06/12/2026.
+- `agenda.test.js`: grupos de urgência, parcelas de acordo no painel, última movimentação/parados, link do
+  Google Agenda, `.ics`, CSV; acordos (gerar, resumo, pagamento a menor, multa, pagamentos sem duplicar).
+- `e2e.py` também cobre (07/12/2026): acordo pelo formulário, lançar pagamentos, bens, Painel (.ics), Carteira (recalcular e planilha).
 - `peticoes.test.js`: extenso, data, máscara CNJ, valores automáticos, preencher, modelos padrão só
   com campos conhecidos, ZIP/unzip (inclusive deflate).
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
@@ -531,7 +540,7 @@ Pendências:
 
 Roadmap (ideias do usuário, sem decisão de escopo ainda):
 - ~~Abas por função e petições pré-definidas~~ — **feito em 06/12/2026** (§14).
-- **"Atualizar todos"**: recalcular para hoje todos os processos de uma situação, com lista antigo/
+- ~~**"Atualizar todos"**~~ — **feito em 07/12/2026** (Carteira, §15.3). Texto original: recalcular para hoje todos os processos de uma situação, com lista antigo/
   novo/diferença.
 - Espaço para **assinatura** (nome/cargo) no fim da memória — oferecido, não pedido ainda.
 - **Domínio próprio** (ex.: .com.br no Registro.br) se for fornecer a terceiros; exige migrar backup.
@@ -586,6 +595,17 @@ Roadmap (ideias do usuário, sem decisão de escopo ainda):
   `cit|` citação, `d|` direita, `''` linha em branco). Modelos: cumprimento de sentença, impugnação aos
   embargos monitórios, CAGED/PrevJud, suspensão por inventário, dados bancários p/ alvará, juntada de
   cálculo, alvará + pesquisa de bens, RENAJUD, intimação em novo endereço, acordo, petição simples.
+  Em 07/12/2026 (pedido: "mais modelos prontos editáveis"), 32 no total. Novos: SISBAJUD com reiteração,
+  descumprimento de acordo, **iniciais** de execução de título extrajudicial (art. 784, III/§4º; 829;
+  827; 828) e de monitória (700/701) — usam `INICIO` (sem número dos autos) —, pesquisa de endereço,
+  citação por edital (256/257, curador art. 72, II), INFOJUD, CNIB (139, IV), SERASAJUD (782, §§3º-4º),
+  protesto (517), penhora de salário (833, IV e §2º; STJ EREsp 1.874.222/DF), adjudicação/leilão
+  (876, 879, 882, 885), manifestação sobre impugnação ao cumprimento (525, §§4º-5º), impugnação aos
+  embargos à execução (920, I; 917, §§3º-4º), impenhorabilidade do bloqueio (854, §§3º e 5º),
+  suspensão do art. 921, III, desarquivamento (921, §3º), extinção pela quitação (924, II), desistência
+  (775), juntada de custas, prazo suplementar. Escolhas do caso concreto ficam em `[[...]]`. Novas
+  categorias: "Citação e endereço", "Suspensão e encerramento". `sugerirModelo` (intimações) e os
+  cartões de Bens apontam para os novos.
 - Petição salva em `p.peticoes[]`: `{id, modeloId, titulo, html, criada, atualizada, status
   'rascunho'|'protocolada', protocoladaEm, signatarios, calculoId}`.
 - **Cálculo usado na petição** (pedido do usuário): `calculoId` aponta para uma entrada do histórico
@@ -608,3 +628,51 @@ Roadmap (ideias do usuário, sem decisão de escopo ainda):
   vazias em `thead`/`tfoot` reservam o espaço em cada página).
 - **Lembrar do `?v=`** de `peticoes.js` e `modelos.js` no `index.html` ao mudar esses arquivos.
 
+## 15. Painel, acordos, carteira e bens (07/12/2026)
+
+Pedido do usuário (escolheu 4 de 5 sugestões, em etapas; a sugestão "prescrição das parcelas antes de
+ajuizar" foi **recusada** — não implementar sem novo pedido). Menores (valor homologado, senha, domínio): depois.
+
+### 15.1 Painel (página inicial, `tela='painel'`)
+- Com processos cadastrados, a página inicial é o Painel (menu "Painel"; o logo também leva a ele).
+- **Prazos e vencimentos** (`Agenda.eventos/grupos`): "Prazo em curso" de cada processo + parcelas em
+  aberto de acordos **em cumprimento**. Grupos: vencidos, hoje, próximos 7 dias, mais adiante. Do acordo,
+  só a parcela vencida mais antiga e a próxima aparecem (as outras só no .ics).
+- **Google Agenda** (pedido do usuário): sem servidor não há sincronização automática. Feito: (a) botão
+  por linha que abre `calendar.google.com/calendar/render?action=TEMPLATE…` com evento de dia inteiro
+  (o usuário confere e salva); (b) `.ics` com os eventos de hoje em diante, lembrete na véspera, UID
+  estável (`nexo-<tipo>-<id>-<data>@nexo`) para reimportar sem duplicar. Por padrão o evento leva **só
+  número do processo, descrição e data**; o nome da parte só com a opção marcada (`config.agendaParte`).
+  A tela avisa que os dados passam a ficar na conta Google — é ação do usuário, não da ferramenta.
+  Sincronização real exigiria OAuth (projeto no Google Cloud com Client ID do usuário): não feito.
+- **Processos parados** (`Agenda.parados`): sem movimentação há `config.diasParado` dias (padrão 90,
+  editável na tela). Movimentação = intimação do DJEN, cálculo salvo, petição criada/protocolada,
+  pesquisa de bens, acordo/pagamento de acordo, `faseEm`, cadastro. Encerrados ("encerrad|arquivad|extint") fora.
+
+### 15.2 Acordos (seção "Acordo" do processo)
+- Registrar: data, total (opcional), entrada + data, nº de parcelas, valor, 1º vencimento (mesmo dia nos
+  meses seguintes; 31 → último dia do mês), multa (% sobre o saldo). Total sem valor da parcela: divide e
+  joga os centavos na última. Entrada não conta na numeração ("entrada", "parcela 1/10").
+- Resumo: total, pago, saldo (inclui diferença de pagamento a menor), em atraso (vencida e sem `pagoEm`),
+  multa e **saldo + multa = valor em caso de descumprimento — nominal, sem correção** (premissa; se o
+  acordo previr correção, faz-se pelo cálculo).
+- "Lançar pagamentos no cálculo": parcelas pagas viram `pagamentos` (`acordoParcela` evita duplicar),
+  para abater do débito original se a execução for retomada.
+- Petições: homologação (`pad-acordo`, agora com `{{acordo_valor_total}}`, `{{acordo_parcelas}}`,
+  `{{acordo_multa}}`) e **descumprimento** (`pad-descumprimento-acordo`, novo: art. 922, parágrafo único,
+  CPC, quadro das parcelas não pagas, saldo + multa). Campos do grupo "Acordo" em `peticoes.js`
+  (`ctx.acordo = {a, r}`, acordo em cumprimento mais recente, senão o último).
+- Situação do acordo: em cumprimento / descumprido / quitado (sugere "quitado" quando tudo pago).
+
+### 15.3 Carteira (menu "Carteira")
+- Filtro por situação (+ incluir encerrados). "Atualizar todos para hoje" recalcula desde a origem **sem
+  salvar**; "Salvar no histórico (n)" grava todos (`guardarCalculo` não duplica igual). Pendências do
+  cálculo aparecem com o motivo. Total da carteira (último salvo × hoje).
+- "Baixar planilha (Excel)": CSV com `;`, vírgula decimal, dd/mm/aaaa e BOM (abre direto no Excel em pt-BR).
+
+### 15.4 Pesquisa de bens (seção "Bens" do processo)
+- Cartões por sistema (SISBAJUD, reiteração automática, RENAJUD, INFOJUD, imóveis ONR/SREI, PrevJud/CAGED,
+  CNIB, SERASAJUD, protesto) com o último registro e atalho para a petição sugerida; tabela de registros
+  (data, sistema, resultado, valor encontrado, evento, observações). Valores encontrados **não** entram
+  no cálculo (levantamento vai em Pagamentos).
+- Modelo novo `pad-sisbajud` (penhora on-line com repetição programada; arts. 835, I, e 854, §§ 2º e 5º, CPC).
