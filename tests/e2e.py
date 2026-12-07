@@ -442,6 +442,26 @@ def main():
             pg.click("[data-hver]")
             assert "Reprodução exata" in pg.inner_text("#saida .card")  # histórico antigo reimpresso pela regra antiga
 
+            # ---------- guias de custas coladas do eproc (texto fictício) ----------
+            aba(pg, "eventos")
+            n_desp = pg.locator('[data-l="despesas"][data-k="valor"]').count()
+            guias = ("Nr Guia\tData\tTipo de guia\tSituação\tValor\tItens\n"
+                     "1111111\t07/05/2024\tCustas Iniciais\tBaixado\tR$ 36,27\t\nItens da guia\nPagamentos\t\nDetalhes\n"
+                     "[Imprimir](https://exemplo.invalid/x?idGuia=1111111&hash=0a1b4509)\n"
+                     "2222222\t10/07/2024\tDiligência\tBaixado\tR$ 16,55\t\nItens da guia\n"
+                     "3333333\t25/06/2025\tCustas Iniciais\tCancelada\tR$ 16,53\t\n")
+            pg.fill("#colarGuias", guias)
+            pg.click("#bLerGuias")
+            assert pg.locator("[data-guia]").count() == 3
+            assert pg.locator("[data-guia]:checked").count() == 2  # cancelada vem desmarcada
+            assert "52,82" in pg.inner_text("#bLancarGuias"), pg.inner_text("#bLancarGuias")
+            pg.click("#bLancarGuias")
+            assert pg.locator('[data-l="despesas"][data-k="valor"]').count() == n_desp + 2
+            assert pg.locator('[data-l="despesas"][data-k="evento"][value="Guia 1111111"]').count() == 1
+            pg.fill("#colarGuias", guias)  # colar de novo não duplica
+            pg.click("#bLerGuias")
+            assert pg.locator("[data-guia]:disabled").count() == 2 and pg.locator("[data-guia]:checked").count() == 0
+
             # ---------- dados no localStorage (versões anteriores) passam para o IndexedDB ----------
             ctx = b.new_context()
             pg2 = ctx.new_page()

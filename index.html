@@ -306,7 +306,7 @@ table.ass td p{text-indent:0;text-align:center}
 </style>
 <div id="impPet"></div>
 
-<script src="calc.js?v=20261206c"></script>
+<script src="calc.js?v=20261207a"></script>
 <script src="peticoes.js?v=20261206c"></script>
 <script src="modelos.js?v=20261206b"></script>
 <script src="djen.js?v=20261206d"></script>
@@ -719,6 +719,42 @@ function honorariosHtml(p) {
       : '<p class="vazio">Nenhum honorário fixado em decisão.</p>') +
     '<div class="row"><button class="btn sm" id="bAddHon">+ Honorários</button>' + ATALHOS_HON.map((a, i) => '<button class="btn sm" data-ath="' + i + '">' + esc(a[0]) + '</button>').join('') + '</div></div>';
 }
+// ---------- guias de custas coladas do site do tribunal ----------
+let guiasLidas = null; // {pid, guias:[{..., marcada, jaLancada}]} — prévia antes de lançar
+function guiaJaLancada(p, g) {
+  return p.despesas.some((d) => (g.guia && String(d.evento || '').replace(/\D/g, '').includes(g.guia)) || (d.data === g.data && Math.abs((Number(d.valor) || 0) - g.valor) < 0.005));
+}
+function guiasHtml(p) {
+  const L = guiasLidas && guiasLidas.pid === p.id ? guiasLidas.guias : null;
+  const sel = L ? L.filter((g) => g.marcada) : [];
+  return '<div class="card"><h3>Importar guias de custas do processo</h3>' +
+    '<p class="hint" style="margin-top:0">No eproc, abra a lista de guias do processo, selecione a tabela inteira (do título "Nr Guia" até a última linha), copie e cole aqui. Guias pagas ("Baixado", "Paga") vêm marcadas; canceladas ou pendentes, desmarcadas. Guias já lançadas não se repetem.</p>' +
+    '<textarea id="colarGuias" placeholder="Nr Guia  Data  Tipo de guia  Situação  Valor …"></textarea>' +
+    '<div class="row"><button class="btn sm pri" id="bLerGuias">Ler guias</button>' + (L ? '<button class="btn sm" id="bLimparGuias">Limpar</button>' : '') + '</div>' +
+    (L ? (L.length ? '<div class="scroll" style="margin-top:10px"><table class="tbl"><thead><tr><th></th><th>Guia</th><th>Data</th><th>Tipo</th><th>Situação</th><th class="num">Valor</th></tr></thead><tbody>' +
+      L.map((g, i) => '<tr' + (g.jaLancada ? ' style="opacity:.55"' : '') + '><td><input type="checkbox" data-guia="' + i + '"' + (g.marcada ? ' checked' : '') + (g.jaLancada ? ' disabled' : '') + ' style="width:20px;min-height:20px" aria-label="Lançar a guia ' + esc(g.guia) + '"></td><td>' + esc(g.guia || '—') + '</td><td>' + dBR(g.data) + (g.datas.length > 1 ? '<div class="hint" style="margin:0">' + g.datas.map(dBR).join(' · ') + '</div>' : '') + '</td><td>' + esc(g.descricao) + '</td><td>' +
+        (g.jaLancada ? '<span class="tag">Já lançada</span>' : g.paga === false ? '<span class="pz venc">' + esc(g.situacao) + '</span>' : g.paga ? '<span class="pz ok">' + esc(g.situacao) + '</span>' : '<span class="hint" style="margin:0">não informada</span>') + '</td><td class="num">' + brl(g.valor) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="row"><button class="btn sm pri" id="bLancarGuias"' + (sel.length ? '' : ' disabled') + '>Lançar ' + sel.length + ' guia(s) como despesas (' + brl(Calc.r2(sel.reduce((s, g) => s + g.valor, 0))) + ')</button></div>' +
+      '<p class="hint">A data usada é a da guia na lista. Confira se é a data do pagamento: a correção corre a partir dela.</p>'
+      : '<p class="pz venc" style="margin-top:10px">Nenhuma guia reconhecida. Confira se o texto tem, em cada guia, a data seguida do valor (R$). Se o formato for de outro tribunal, me envie o texto copiado para ajustar a leitura.</p>') : '') +
+    '</div>';
+}
+function ligarGuias(p) {
+  $('#bLerGuias').onclick = () => {
+    if (typeof Calc.lerGuias !== 'function') return alert('O navegador está com uma versão antiga do arquivo de cálculo. Recarregue a página com Ctrl+F5.');
+    const r = Calc.lerGuias($('#colarGuias').value);
+    guiasLidas = {pid: p.id, guias: r.guias.map((g) => { const ja = guiaJaLancada(p, g); return {...g, jaLancada: ja, marcada: !ja && g.paga !== false}; })};
+    render();
+  };
+  const bl = $('#bLimparGuias'); if (bl) bl.onclick = () => { guiasLidas = null; render(); };
+  document.querySelectorAll('[data-guia]').forEach((c) => c.onchange = () => { guiasLidas.guias[+c.dataset.guia].marcada = c.checked; render(); });
+  const bg = $('#bLancarGuias');
+  if (bg) bg.onclick = () => {
+    const sel = guiasLidas.guias.filter((g) => g.marcada && !g.jaLancada);
+    sel.forEach((g) => p.despesas.push({id: uid(), data: g.data, valor: g.valor, descricao: g.descricao, evento: g.guia ? 'Guia ' + g.guia : ''}));
+    guiasLidas = null; salvar(); render();
+  };
+}
 const SITUACOES_523 = [['incluida', 'Incluída'], ['discussao', 'Não incluída — em discussão']];
 function telaEventos(p) {
   // despesas sempre em ordem de data (sem data por último)
@@ -728,6 +764,7 @@ function telaEventos(p) {
     '<p class="hint">Imputação na data do pagamento: juros, depois multa, depois principal, da parcela mais antiga para a mais nova (art. 354 CC).</p><div class="row"><button class="btn sm" data-add="pagamentos">+ Pagamento</button></div></div>' +
     lista(p, 'despesas', 'Despesas reembolsáveis (custas, diligências)', [['data', 'Data do desembolso', 0, 'date'], ['valor', 'Valor (R$)', 1], ['descricao', 'Descrição'], ['evento', 'Evento/guia']], 'Nenhuma despesa.') +
     '<p class="hint">Apenas corrigidas desde o desembolso, sem juros. Ordenadas por data.</p><div class="row"><button class="btn sm" data-add="despesas">+ Despesa</button></div></div>' +
+    guiasHtml(p) +
     honorariosHtml(p) +
     lista(p, 'acrescimos', 'Multa e honorários do art. 523, §1º, CPC', [['ativo', 'Aplicar', 0, 'check'], ['descricao', 'Descrição'], ['percentual', '%', 1], ['executado', 'Executado'], ['desde', 'Fim do prazo', 0, 'date'], ['status', 'Situação', 0, SITUACOES_523], ['motivo', 'Motivo / evento'], ['fonte', 'Fonte']], 'Nenhuma rubrica do art. 523.') +
     '<p class="hint">Sobre o débito na data do cálculo (principal corrigido + juros + multa contratual). <b>Linhas com a mesma descrição e percentual são uma só rubrica, contada uma vez</b> (obrigação solidária): cada executado responde a partir do fim do próprio prazo para pagamento ou impugnação, e a rubrica entra se o prazo de ao menos um já terminou antes da data do cálculo. "Não incluída — em discussão" não soma; sai na memória como nota, com o motivo.</p>' +
@@ -742,6 +779,7 @@ function telaEventos(p) {
     if (el.dataset.l === 'despesas' && k === 'data') render();
   });
   document.querySelectorAll('[data-ldel]').forEach((el) => el.onclick = () => { p[el.dataset.ldel].splice(+el.dataset.i, 1); salvar(); render(); });
+  ligarGuias(p);
   document.querySelectorAll('[data-add]').forEach((el) => el.onclick = () => {
     const l = el.dataset.add;
     p[l].push(l === 'acrescimos' ? {id: uid(), ativo: true, descricao: '', percentual: '', fonte: '', executado: '', desde: '', status: 'incluida', motivo: ''}

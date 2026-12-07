@@ -388,5 +388,53 @@
     return { parcelas, problemas, totalRelatorio: tl ? br(tl[1]) : null, qtdRelatorio: tq ? Number(tq[1]) : null };
   }
 
-  return { calcular, fator, regraDoMes, taxaLegalMes, taxaJurosMes, days, r2, fmtYm, lerRelatorio };
+
+  /*
+   * Lê a lista de guias de custas copiada do eproc (TJSC; outros tribunais com o mesmo
+   * padrão: nº da guia, data(s), tipo, situação e valor por linha). Analisa o texto inteiro:
+   * cada guia termina no primeiro valor (R$) depois de uma data. Com duas datas na mesma
+   * guia (emissão e pagamento), usa a última. O nº da guia é o último número longo antes
+   * da primeira data (links e "hash" são descartados antes). Situação: paga, não paga ou
+   * desconhecida (null).
+   */
+  function lerGuias(texto) {
+    const t = String(texto || '').replace(/\r/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, ' $1 ').replace(/https?:\/\/\S+/g, ' ').replace(/[ \t\u00a0]+/g, ' ');
+    const brl = (v) => Number(v.replace(/\./g, '').replace(',', '.'));
+    const iso = (d) => { const m = d.match(/(\d{2})\s*\/\s*(\d{2})\s*\/\s*(\d{4})/); return m[3] + '-' + m[2] + '-' + m[1]; };
+    const PAGA = /\b(baixad[ao]s?|pag[ao]s?|quitad[ao]s?|recolhid[ao]s?|liquidad[ao]s?|compensad[ao]s?)\b/i;
+    const NAO = /\b(cancelad[ao]s?|pendentes?|em aberto|abert[ao]|vencid[ao]s?|aguardando|n[ãa]o pag[ao]|emitid[ao]s?|estornad[ao]s?)\b/i;
+    const reData = /\b\d{2}\s?\/\s?\d{2}\s?\/\s?\d{4}\b/g;
+    const reValor = /R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})|(?:^|[\s\t])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?=\s|$)/g;
+    const datas = []; let m;
+    while ((m = reData.exec(t))) datas.push({i: m.index, f: m.index + m[0].length, d: iso(m[0])});
+    const guias = []; let ini = 0, k = 0;
+    while (k < datas.length) {
+      const d0 = datas[k]; if (d0.i < ini) { k++; continue; }
+      // datas desta guia: d0 e as seguintes até achar um valor
+      const ds = [d0]; let fimBusca = k + 1 < datas.length ? datas[k + 1].i : t.length, val = null, j = k;
+      for (;;) {
+        reValor.lastIndex = ds[ds.length - 1].f;
+        const v = reValor.exec(t);
+        if (v && v.index < fimBusca) { val = v; break; }
+        j++; if (j >= datas.length || datas[j].i - d0.i > 260) break;
+        ds.push(datas[j]); fimBusca = j + 1 < datas.length ? datas[j + 1].i : t.length;
+      }
+      if (!val) { k++; continue; }
+      const antes = t.slice(ini, d0.i), nums = antes.match(/(?:^|[^\d=.,\/-])(\d{5,12})(?![\d,\/])/g) || [];
+      const guia = nums.length ? nums[nums.length - 1].replace(/\D/g, '') : '';
+      const meio = t.slice(ds[ds.length - 1].f, val.index).replace(/\s+/g, ' ').trim();
+      // situação: entre a data e o valor (TJSC) ou no resto da linha, depois do valor
+      const fimV = val.index + val[0].length, nl = t.indexOf('\n', fimV), resto = t.slice(fimV, nl < 0 ? t.length : nl);
+      const ondeSit = NAO.test(meio) || PAGA.test(meio) ? meio : resto;
+      const sit = (ondeSit.match(NAO) || ondeSit.match(PAGA) || [''])[0];
+      const paga = NAO.test(ondeSit) ? false : PAGA.test(ondeSit) ? true : null;
+      const descricao = (ondeSit === meio ? meio.replace(sit, '') : meio).replace(/\s+/g, ' ').trim() || 'Custas';
+      guias.push({guia, data: ds[ds.length - 1].d, datas: ds.map((x) => x.d), descricao, situacao: sit, paga, valor: brl(val[1] || val[2])});
+      ini = val.index + val[0].length; k = j + 1;
+      while (k < datas.length && datas[k].i < ini) k++;
+    }
+    return {guias, total: r2(guias.reduce((s, g) => s + g.valor, 0))};
+  }
+
+  return { calcular, fator, regraDoMes, taxaLegalMes, taxaJurosMes, days, r2, fmtYm, lerRelatorio, lerGuias };
 });

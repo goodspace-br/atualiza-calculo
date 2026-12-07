@@ -127,6 +127,7 @@ Calc.taxaJurosMes(m, modo, regras, indices, negativo) // -> {taxa, origem, ...} 
 Calc.taxaLegalMes(m, indices) // regra antiga ('selic') -> {taxa, origem, selic?, ipca?} | null
 Calc.fator(dataIni, dataFim, regras, indices, cache?) // -> {fator, meses:[{m,indice,v}], faltantes[]}
 Calc.lerRelatorio(texto) // -> {parcelas[], problemas[{doc,trecho}], totalRelatorio, qtdRelatorio}
+Calc.lerGuias(texto)     // -> {guias[{guia,data,datas[],descricao,situacao,paga:true|false|null,valor}], total} (§5.1)
 Calc.regraDoMes, Calc.days, Calc.r2, Calc.fmtYm
 ```
 Na interface, `juros`/`multa` são texto (vírgula); `critParaCalc(p)` converte antes de chamar o motor.
@@ -236,6 +237,22 @@ O usuário cola o texto copiado do PDF (frequentemente **escaneado + OCR**). Li�
 - Importação **não duplica** (chave: documento; sem documento, vencimento+valor) e ordena por vencimento.
 - Fixture real anonimizada: `tests/fixtures/relatorio-ocr.txt`. Qualquer novo formato que falhar:
   anonimizar e adicionar como teste antes de corrigir.
+
+### 5.1 Guias de custas (`Calc.lerGuias`, 07/12/2026)
+Pedido do usuário: colar a lista de guias do processo (eproc) em vez de digitar as despesas.
+- Formato conferido: **TJSC** (colunas Nr Guia, Data, Tipo de guia, Situação, Valor; ao copiar vêm
+  "Itens da guia", "Pagamentos", "Detalhes" e um link "[Imprimir](…idGuia=…&hash=…)" por guia).
+  **TJPR ainda não visto** — o usuário vai testar; se falhar, pedir o texto colado e criar teste.
+- Texto inteiro, não linha a linha: cada guia termina no primeiro valor (R$) após uma data; com
+  duas datas na guia (emissão e pagamento) usa a **última**. Links/URLs são retirados antes; nº da
+  guia = último número de 5–12 dígitos antes da primeira data. Situação entre a data e o valor ou
+  no resto da linha: paga (baixado, pago, quitado, recolhido…), não paga (cancelada, pendente,
+  vencida, emitida…) ou desconhecida.
+- Interface (aba Pagamentos e acréscimos, cartão "Importar guias de custas do processo"): prévia com
+  caixas — pagas e desconhecidas marcadas, não pagas desmarcadas, **já lançadas** (nº da guia no
+  evento ou mesma data+valor) desabilitadas. Lança como despesa: data, valor, descrição = tipo,
+  evento = "Guia N". Aviso: a data é a da lista; conferir se é a do pagamento.
+- Testes: `calc.test.js` (13) e `e2e.py` (colar, lançar, colar de novo sem duplicar), texto fictício.
 
 ## 6. Dados (IndexedDB)
 

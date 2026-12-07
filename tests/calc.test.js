@@ -187,4 +187,20 @@ const V2 = (c) => ({versao:2, indices:[], juros:1, multa:0, ...c});
   assert.deepStrictEqual(r.despesas.map((d)=>d.evento), ['guia 1','evento 7']);
   console.log('ok despesas com evento, por data');
 }
+
+// 13) Guias de custas coladas do eproc (texto fictício no formato do TJSC) e formato com duas datas
+{
+  const tjsc = 'Nr Guia\tData\tTipo de guia\tSituação\tValor\tItens\tForma de pagamento\tMemória de cálculo\tAções\n' +
+    '1111111\t07/05/2024\tCustas Iniciais\tBaixado\tR$ 36,27\t\nItens da guia\nPagamentos\t\nDetalhes\n[Imprimir](https://exemplo.invalid/x?idGuia=1111111&hash=0a1b45095918a27976ee3ba3c9ba4796)\n' +
+    '22222222\t10/07/2024\tDiligência\tBaixado\tR$ 1.016,55\t\nItens da guia\nPagamentos\t\nDetalhes\n[Imprimir](https://exemplo.invalid/x?idGuia=22222222&hash=577a39da6d6c8df55dff088e7afeb4f4)\n' +
+    '3333333\t25/06/2025\tCustas Iniciais\tCancelada\tR$ 16,53\t\nItens da guia\n';
+  const r = C.lerGuias(tjsc);
+  assert.deepStrictEqual(r.guias.map((g) => [g.guia, g.data, g.descricao, g.paga, g.valor]),
+    [['1111111', '2024-05-07', 'Custas Iniciais', true, 36.27], ['22222222', '2024-07-10', 'Diligência', true, 1016.55], ['3333333', '2025-06-25', 'Custas Iniciais', false, 16.53]]);
+  assert.strictEqual(r.total, 1069.35);
+  const dois = C.lerGuias('Guia\tEmissão\tPagamento\tDescrição\tValor\tSituação\n123456789\t02/02/2025\t05/02/2025\tTaxa judiciária\tR$ 120,00\tPaga\n987654321\t03/03/2025\t\tDiligência\tR$ 45,10\tPendente\n');
+  assert.deepStrictEqual(dois.guias.map((g) => [g.guia, g.data, g.paga, g.valor]), [['123456789', '2025-02-05', true, 120], ['987654321', '2025-03-03', false, 45.1]]);
+  assert.strictEqual(C.lerGuias('sem guias aqui').guias.length, 0);
+  console.log('ok leitura de guias de custas');
+}
 console.log('todos os testes ok');
