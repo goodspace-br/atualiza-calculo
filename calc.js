@@ -390,12 +390,13 @@
 
 
   /*
-   * Lê a lista de guias de custas copiada do eproc (TJSC; outros tribunais com o mesmo
-   * padrão: nº da guia, data(s), tipo, situação e valor por linha). Analisa o texto inteiro:
-   * cada guia termina no primeiro valor (R$) depois de uma data. Com duas datas na mesma
-   * guia (emissão e pagamento), usa a última. O nº da guia é o último número longo antes
-   * da primeira data (links e "hash" são descartados antes). Situação: paga, não paga ou
-   * desconhecida (null).
+   * Lê a lista de guias de custas copiada do eproc. TJSC: cada guia começa numa linha com
+   * nº da guia + data de EMISSÃO; a data do PAGAMENTO só aparece se o item "Pagamentos" for
+   * aberto antes de copiar (fica entre o valor e a próxima guia; usa-se a mais recente).
+   * Sem esse padrão, lê datas e valores em sequência (duas datas: a última é o pagamento).
+   * Links e "hash" são descartados antes. Situação: paga, não paga ou desconhecida (null).
+   * -> {guias:[{guia, data (pagamento ou, sem ele, emissão), emissao, pagamento, datas,
+   *     descricao, situacao, paga, valor}], total}
    */
   function lerGuias(texto) {
     const t = String(texto || '').replace(/\r/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, ' $1 ').replace(/https?:\/\/\S+/g, ' ').replace(/[ \t\u00a0]+/g, ' ');
@@ -405,6 +406,32 @@
     const NAO = /\b(cancelad[ao]s?|pendentes?|em aberto|abert[ao]|vencid[ao]s?|aguardando|n[ãa]o pag[ao]|emitid[ao]s?|estornad[ao]s?)\b/i;
     const reData = /\b\d{2}\s?\/\s?\d{2}\s?\/\s?\d{4}\b/g;
     const reValor = /R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})|(?:^|[\s\t])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?=\s|$)/g;
+    const situacaoDe = (meio, resto) => {
+      const ondeSit = NAO.test(meio) || PAGA.test(meio) ? meio : resto;
+      const sit = (ondeSit.match(NAO) || ondeSit.match(PAGA) || [''])[0];
+      return {sit, paga: NAO.test(ondeSit) ? false : PAGA.test(ondeSit) ? true : null,
+        descricao: (ondeSit === meio ? meio.replace(sit, '') : meio).replace(/\s+/g, ' ').trim() || 'Custas'};
+    };
+    const linhaDe = (txt, i) => { const nl = txt.indexOf('\n', i); return txt.slice(i, nl < 0 ? txt.length : nl); };
+    // Modo TJSC: cada guia começa numa linha "nº da guia + data de emissão". O que vem até a
+    // próxima guia (itens, pagamentos abertos) pertence a ela: as datas ali são do pagamento.
+    const ancoras = [...t.matchAll(/(?:^|\n) ?(\d{5,12}) (\d{2} ?\/ ?\d{2} ?\/ ?\d{4})/g)];
+    if (ancoras.length) {
+      const guias = [];
+      ancoras.forEach((a, n) => {
+        const ini = a.index + a[0].length, fim = n + 1 < ancoras.length ? ancoras[n + 1].index : t.length, seg = t.slice(ini, fim);
+        reValor.lastIndex = 0; const val = reValor.exec(seg); if (!val) return;
+        const emissao = iso(a[2]), fimV = val.index + val[0].length;
+        const antesV = seg.slice(0, val.index);
+        const s = situacaoDe(antesV.replace(reData, ' ').replace(/\s+/g, ' ').trim(), linhaDe(seg, fimV));
+        // datas de pagamento: na mesma linha, antes do valor (coluna própria) ou depois dele (item "Pagamentos" aberto)
+        const posteriores = [...antesV.matchAll(reData), ...seg.slice(fimV).matchAll(reData)].map((x) => iso(x[0])).filter((d) => d >= emissao).sort();
+        const pagamento = posteriores.length ? posteriores[posteriores.length - 1] : '';
+        guias.push({guia: a[1], data: pagamento || emissao, emissao, pagamento, datas: [emissao, ...posteriores], descricao: s.descricao, situacao: s.sit, paga: s.paga, valor: brl(val[1] || val[2])});
+      });
+      return {guias, total: r2(guias.reduce((s, g) => s + g.valor, 0))};
+    }
+    // Formato genérico: datas e valores em sequência (com duas datas, a última é o pagamento).
     const datas = []; let m;
     while ((m = reData.exec(t))) datas.push({i: m.index, f: m.index + m[0].length, d: iso(m[0])});
     const guias = []; let ini = 0, k = 0;
@@ -424,12 +451,9 @@
       const guia = nums.length ? nums[nums.length - 1].replace(/\D/g, '') : '';
       const meio = t.slice(ds[ds.length - 1].f, val.index).replace(/\s+/g, ' ').trim();
       // situação: entre a data e o valor (TJSC) ou no resto da linha, depois do valor
-      const fimV = val.index + val[0].length, nl = t.indexOf('\n', fimV), resto = t.slice(fimV, nl < 0 ? t.length : nl);
-      const ondeSit = NAO.test(meio) || PAGA.test(meio) ? meio : resto;
-      const sit = (ondeSit.match(NAO) || ondeSit.match(PAGA) || [''])[0];
-      const paga = NAO.test(ondeSit) ? false : PAGA.test(ondeSit) ? true : null;
-      const descricao = (ondeSit === meio ? meio.replace(sit, '') : meio).replace(/\s+/g, ' ').trim() || 'Custas';
-      guias.push({guia, data: ds[ds.length - 1].d, datas: ds.map((x) => x.d), descricao, situacao: sit, paga, valor: brl(val[1] || val[2])});
+      const s = situacaoDe(meio, linhaDe(t, val.index + val[0].length));
+      const emissao = ds[0].d, pagamento = ds.length > 1 ? ds[ds.length - 1].d : '';
+      guias.push({guia, data: pagamento || emissao, emissao, pagamento, datas: ds.map((x) => x.d), descricao: s.descricao, situacao: s.sit, paga: s.paga, valor: brl(val[1] || val[2])});
       ini = val.index + val[0].length; k = j + 1;
       while (k < datas.length && datas[k].i < ini) k++;
     }

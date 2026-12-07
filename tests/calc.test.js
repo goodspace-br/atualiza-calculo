@@ -201,6 +201,14 @@ const V2 = (c) => ({versao:2, indices:[], juros:1, multa:0, ...c});
   const dois = C.lerGuias('Guia\tEmissão\tPagamento\tDescrição\tValor\tSituação\n123456789\t02/02/2025\t05/02/2025\tTaxa judiciária\tR$ 120,00\tPaga\n987654321\t03/03/2025\t\tDiligência\tR$ 45,10\tPendente\n');
   assert.deepStrictEqual(dois.guias.map((g) => [g.guia, g.data, g.paga, g.valor]), [['123456789', '2025-02-05', true, 120], ['987654321', '2025-03-03', false, 45.1]]);
   assert.strictEqual(C.lerGuias('sem guias aqui').guias.length, 0);
+  // sem o item "Pagamentos" aberto: só a emissão (pagamento vazio)
+  assert.deepStrictEqual([r.guias[0].emissao, r.guias[0].pagamento], ['2024-05-07', '']);
+  // com o item "Pagamentos" aberto: a data do pagamento vem de dentro da guia e passa a ser a data usada
+  const aberto = C.lerGuias('Nr Guia\tData\tTipo de guia\tSituação\tValor\n' +
+    '1111111\t07/05/2024\tCustas Iniciais\tBaixado\tR$ 36,27\t\nItens da guia\nPagamentos\t\nData do pagamento\tValor pago\tForma\n13/05/2024\tR$ 36,27\tBoleto\nDetalhes\n' +
+    '2222222\t10/07/2024\tCustas Iniciais\tBaixado\tR$ 16,55\t\nItens da guia\nPagamentos\t\nDetalhes\n');
+  assert.deepStrictEqual(aberto.guias.map((g) => [g.guia, g.emissao, g.pagamento, g.data, g.valor]),
+    [['1111111', '2024-05-07', '2024-05-13', '2024-05-13', 36.27], ['2222222', '2024-07-10', '', '2024-07-10', 16.55]]);
   console.log('ok leitura de guias de custas');
 }
 console.log('todos os testes ok');

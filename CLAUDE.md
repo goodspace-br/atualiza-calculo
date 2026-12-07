@@ -242,17 +242,25 @@ O usuário cola o texto copiado do PDF (frequentemente **escaneado + OCR**). Li�
 Pedido do usuário: colar a lista de guias do processo (eproc) em vez de digitar as despesas.
 - Formato conferido: **TJSC** (colunas Nr Guia, Data, Tipo de guia, Situação, Valor; ao copiar vêm
   "Itens da guia", "Pagamentos", "Detalhes" e um link "[Imprimir](…idGuia=…&hash=…)" por guia).
-  **TJPR ainda não visto** — o usuário vai testar; se falhar, pedir o texto colado e criar teste.
-- Texto inteiro, não linha a linha: cada guia termina no primeiro valor (R$) após uma data; com
-  duas datas na guia (emissão e pagamento) usa a **última**. Links/URLs são retirados antes; nº da
-  guia = último número de 5–12 dígitos antes da primeira data. Situação entre a data e o valor ou
-  no resto da linha: paga (baixado, pago, quitado, recolhido…), não paga (cancelada, pendente,
-  vencida, emitida…) ou desconhecida.
-- Interface (aba Pagamentos e acréscimos, cartão "Importar guias de custas do processo"): prévia com
-  caixas — pagas e desconhecidas marcadas, não pagas desmarcadas, **já lançadas** (nº da guia no
-  evento ou mesma data+valor) desabilitadas. Lança como despesa: data, valor, descrição = tipo,
-  evento = "Guia N". Aviso: a data é a da lista; conferir se é a do pagamento.
-- Testes: `calc.test.js` (13) e `e2e.py` (colar, lançar, colar de novo sem duplicar), texto fictício.
+  Os dois exemplos enviados eram do TJSC. **TJPR ainda não visto** — o usuário vai testar; se falhar,
+  pedir o texto colado e criar teste.
+- **Data = PAGAMENTO, não emissão** (decisão do usuário, 07/12/2026: o ressarcimento corre desde o
+  desembolso). No TJSC a coluna "Data" é a **emissão**; o pagamento só aparece no texto copiado se o
+  usuário **abrir "Pagamentos" em cada guia** antes de copiar. Formato exato dessa parte **ainda não
+  visto** (teste usa um formato provável: "Data do pagamento / Valor pago" + linha com data e valor).
+- Leitura, modo TJSC: cada guia começa numa linha "nº + data" (âncora); o trecho até a próxima guia
+  pertence a ela. Valor = primeiro valor após a emissão; datas ≥ emissão no resto da guia (ou antes
+  do valor, em coluna própria) = pagamento; com várias, a **mais recente** (conservador). Sem âncoras:
+  leitura genérica (datas e valores em sequência; duas datas = emissão e pagamento). Links/URLs
+  retirados antes. Situação: paga (baixado, pago…), não paga (cancelada, pendente…) ou desconhecida.
+- Prévia (aba Pagamentos e acréscimos, cartão "Importar guias de custas do processo"): colunas
+  Emitida em / **Paga em** (campo de data editável; vazio + aviso se não veio na cópia). Pagas e
+  desconhecidas marcadas; não pagas desmarcadas. Lançar sem data de pagamento pede confirmação e usa
+  a emissão, com "— data de emissão" no evento. **Já lançada** (nº da guia no evento; sem nº, data+valor)
+  não se repete; se a nova cópia trouxer pagamento diferente da data lançada, oferece **"Corrigir a
+  data"** (atualiza a despesa e tira a marca "data de emissão").
+- Testes: `calc.test.js` (13: TJSC sem e com "Pagamentos" aberto, duas datas na linha) e `e2e.py`
+  (lançar, guia sem pagamento com confirmação, colar de novo com pagamento → corrigir), texto fictício.
 
 ## 6. Dados (IndexedDB)
 

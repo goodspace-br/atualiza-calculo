@@ -445,22 +445,35 @@ def main():
             # ---------- guias de custas coladas do eproc (texto fictício) ----------
             aba(pg, "eventos")
             n_desp = pg.locator('[data-l="despesas"][data-k="valor"]').count()
+            # guia 1 com "Pagamentos" aberto (data do pagamento); guia 2 sem; guia 3 cancelada
             guias = ("Nr Guia\tData\tTipo de guia\tSituação\tValor\tItens\n"
-                     "1111111\t07/05/2024\tCustas Iniciais\tBaixado\tR$ 36,27\t\nItens da guia\nPagamentos\t\nDetalhes\n"
+                     "1111111\t07/05/2024\tCustas Iniciais\tBaixado\tR$ 36,27\t\nItens da guia\nPagamentos\t\n"
+                     "Data do pagamento\tValor pago\n13/05/2024\tR$ 36,27\nDetalhes\n"
                      "[Imprimir](https://exemplo.invalid/x?idGuia=1111111&hash=0a1b4509)\n"
-                     "2222222\t10/07/2024\tDiligência\tBaixado\tR$ 16,55\t\nItens da guia\n"
+                     "2222222\t10/07/2024\tDiligência\tBaixado\tR$ 16,55\t\nItens da guia\nPagamentos\t\n"
                      "3333333\t25/06/2025\tCustas Iniciais\tCancelada\tR$ 16,53\t\n")
             pg.fill("#colarGuias", guias)
             pg.click("#bLerGuias")
             assert pg.locator("[data-guia]").count() == 3
             assert pg.locator("[data-guia]:checked").count() == 2  # cancelada vem desmarcada
+            assert pg.eval_on_selector('[data-gpag="0"]', "e => e.value") == "2024-05-13"  # data do pagamento
+            assert pg.eval_on_selector('[data-gpag="1"]', "e => e.value") == ""  # sem pagamento na cópia
+            assert "sem data de pagamento" in pg.inner_text("#painel")
             assert "52,82" in pg.inner_text("#bLancarGuias"), pg.inner_text("#bLancarGuias")
-            pg.click("#bLancarGuias")
+            pg.once("dialog", lambda d: d.accept())
+            pg.click("#bLancarGuias")  # confirma lançar a guia 2 com a emissão
             assert pg.locator('[data-l="despesas"][data-k="valor"]').count() == n_desp + 2
-            assert pg.locator('[data-l="despesas"][data-k="evento"][value="Guia 1111111"]').count() == 1
-            pg.fill("#colarGuias", guias)  # colar de novo não duplica
+            assert pg.eval_on_selector('[data-l="despesas"][data-k="evento"][value="Guia 1111111"]', "e => e.closest('tr').querySelector('[data-k=data]').value") == "2024-05-13"
+            assert pg.locator('[data-l="despesas"][data-k="evento"][value="Guia 2222222 — data de emissão"]').count() == 1
+            # colar de novo, agora com o pagamento da guia 2: não duplica e oferece corrigir a data
+            pg.fill("#colarGuias", guias.replace("Diligência\tBaixado\tR$ 16,55\t\nItens da guia\nPagamentos\t\n",
+                                                 "Diligência\tBaixado\tR$ 16,55\t\nItens da guia\nPagamentos\t\n15/07/2024\tR$ 16,55\n"))
             pg.click("#bLerGuias")
-            assert pg.locator("[data-guia]:disabled").count() == 2 and pg.locator("[data-guia]:checked").count() == 0
+            assert pg.locator("[data-guia]:disabled").count() == 1 and pg.locator("[data-guia]:checked").count() == 1
+            assert not pg.locator("#bLancarGuias").count()
+            pg.click("#bCorrigirGuias")
+            assert pg.eval_on_selector('[data-l="despesas"][data-k="evento"][value="Guia 2222222"]', "e => e.closest('tr').querySelector('[data-k=data]').value") == "2024-07-15"
+            assert pg.locator('[data-l="despesas"][data-k="valor"]').count() == n_desp + 2
 
             # ---------- dados no localStorage (versões anteriores) passam para o IndexedDB ----------
             ctx = b.new_context()
