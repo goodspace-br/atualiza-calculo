@@ -23,7 +23,13 @@ cálculo** que é juntada aos autos e acompanhar a carteira de processos (situa�
 - Motivação: os cálculos eram refeitos à mão em calculadoras on-line, **atualizando o último total
   geral** recebido da instituição. Isso gerava erros (ver §4.6). A ferramenta recalcula **sempre desde
   a origem**, parcela a parcela.
-- Endereço: https://goodspace-br.github.io/atualiza-calculo/ (GitHub Pages, branch `main`, raiz).
+- Endereço: https://nexo-jus.pages.dev (Cloudflare Pages, projeto `nexo-jus`, publica sozinho a cada push em
+  `main`, raiz, sem build). **Login** pelo Cloudflare Zero Trust (plano Free): aplicação Access
+  "nexo-jus - Cloudflare Pages" cobrindo `nexo-jus.pages.dev` e `*.nexo-jus.pages.dev` (prévias), login
+  One-time PIN, política Allow só com os e-mails autorizados, sessão de 24 h. Dar acesso a alguém = incluir
+  o e-mail na política. Desde 08/12/2026; o GitHub Pages (goodspace-br.github.io) foi **desligado**
+  (origem = None) — não religar, ficaria aberto sem login. O login controla só quem abre o site: os dados
+  continuam no navegador de cada pessoa (§6).
 - Situação: **em teste pelo usuário**. Pode vir a ser fornecida a terceiros — manter genérica.
 
 ## 2. Princípios inegociáveis
@@ -69,8 +75,8 @@ Site estático, sem build e sem dependências de runtime.
 
 Fontes: Google Fonts (Public Sans). Nenhuma outra dependência externa.
 
-### Cache do GitHub Pages — IMPORTANTE
-Pages serve com `max-age=600`. Se `index.html` novo carregar `calc.js` antigo, funções novas faltam e
+### Cache dos scripts — IMPORTANTE
+O GitHub Pages servia com `max-age=600` (o Cloudflare Pages revalida, mas o `?v=` continua valendo). Se `index.html` novo carregar `calc.js` antigo, funções novas faltam e
 botões "não fazem nada" (aconteceu com o botão "Ler linhas"). Por isso:
 - `index.html` carrega `calc.js?v=AAAAMMDDx`. **Sempre que mudar `calc.js`, incremente esse `v`**
   (versão atual: ver `grep -o 'calc.js?v=[0-9a-z]*' index.html`).
@@ -424,7 +430,7 @@ python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file:
 - `peticoes.test.js`: extenso, data, máscara CNJ, valores automáticos, preencher, modelos padrão só
   com campos conhecidos, ZIP/unzip (inclusive deflate).
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
-- Publicar = commit em `main` + push (Pages publica em ~1 min). Lembrar do `?v=` do `calc.js`.
+- Publicar = commit em `main` + push (o Cloudflare Pages publica em ~1 min). Lembrar do `?v=` do `calc.js`.
 - Mensagens de commit em português, descrevendo o porquê.
 
 ## 11. Integração com o tribunal (em estudo)

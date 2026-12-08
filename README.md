@@ -1,6 +1,6 @@
 # Nexo (atualiza-calculo)
 
-**➡ Abrir a ferramenta: https://goodspace-br.github.io/atualiza-calculo/**
+**Acesso restrito:** a ferramenta é publicada no Cloudflare Pages com login (código enviado ao e-mail autorizado).
 
 Ferramenta para conduzir cobranças judiciais: carteira de processos, cálculo atualizado, petições a partir de modelos e intimações do DJEN. O cálculo é feito **sempre desde a origem**, parcela por parcela, e gera a memória de cálculo pronta para juntar aos autos.
 
@@ -94,5 +94,5 @@ python tests/e2e.py          # teste de ponta a ponta (requer Playwright)
 python -m http.server 8765   # rodar localmente: http://localhost:8765
 ```
 
-Ao mudar `calc.js`, incremente o `?v=` em `index.html` (cache do GitHub Pages).
+Ao mudar `calc.js`, incremente o `?v=` em `index.html` (cache do navegador).
 
