@@ -9,6 +9,7 @@ Ferramenta para conduzir cobranças judiciais: carteira de processos, cálculo a
 - Este repositório guarda **só o código e a tabela pública de índices**.
 - Os processos cadastrados, as petições, os modelos próprios e o papel timbrado ficam **no navegador de quem usa** (IndexedDB), no próprio computador. Nada é enviado a servidor algum, e quem abre o link vê só o que ele mesmo cadastrou.
 - Como os dados ficam no navegador, limpar os dados de navegação apaga os processos. Use **Exportar backup** com frequência e guarde o arquivo em local seguro. O arquivo de backup contém os dados dos processos: trate-o como documento sigiloso.
+- **Única informação guardada fora do navegador:** o registro de aceite dos Termos de uso (e-mail do login, data, versão e prova técnica), no Cloudflare. Nunca dados de processos.
 - **Nunca grave dados de processos neste repositório.**
 
 ## Como o cálculo é feito
@@ -78,6 +79,8 @@ O DataJud recebe os dados em lotes e pode atrasar alguns dias. Use como alerta: 
 - `djen.js`: busca de intimações no DJEN.
 - `agenda.js`: painel, processos parados, Google Agenda (.ics) e planilha.
 - `acordos.js`: acordos de parcelamento.
+- `termos.js`: Termos de uso e isenção de responsabilidade (aceite obrigatório).
+- `functions/`, `_routes.json`, `aceites.html`: registro central dos aceites (Cloudflare Pages Functions + D1) e página de administração.
 - `indices.json`: variações mensais dos índices (gerado pela rotina).
 - `scripts/atualiza_indices.py`: script da rotina.
 - `tests/`: testes do motor, do leitor de relatórios e de ponta a ponta.

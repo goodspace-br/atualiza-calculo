@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro de aceites — Nexo</title>
+<link rel="icon" href="favicon.svg">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#14171c);--paper:light-dark(#fff,#1c2027);--ink:light-dark(#1b1f24,#e7e9ec);--muted:light-dark(#5b6470,#9aa3ad);--line:light-dark(#dfe3e8,#2e343d);--acc:light-dark(#0f6e6e,#4fc1bf)}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1200px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}.hint{color:var(--muted);font-size:13px;margin:4px 0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.btn{display:inline-flex;align-items:center;min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;text-decoration:none;cursor:pointer;font:inherit}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ok{color:light-dark(#067647,#47cd89);font-weight:700}.mal{color:#b42318;font-weight:700}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--muted);font-weight:600;white-space:nowrap}
+td.h{font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere;max-width:180px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Registro de aceites dos Termos de uso</h1>
+  <p class="hint">Somente leitura. Cada aceite é encadeado ao anterior por SHA-256; o banco recusa alterar ou apagar registros.</p>
+  <div id="conteudo" class="card">Carregando…</div>
+  <p><a href="./">← Voltar ao Nexo</a></p>
+</main>
+<script>
+'use strict';
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const hora = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo'}) : '';
+const el = document.getElementById('conteudo');
+let dados = null;
+function baixar(texto, nome, tipo) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([texto], {type: tipo}));
+  a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+fetch('/api/admin/aceites', {cache: 'no-store', credentials: 'same-origin'}).then(async (r) => {
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erro || 'resposta ' + r.status);
+  dados = d;
+  const integ = d.integridade === 'ok'
+    ? '<span class="ok">Íntegro</span>: todos os ' + d.total + ' registros conferem com a cadeia.'
+    : '<span class="mal">Atenção</span>: ' + d.problemas.map((p) => 'registro ' + p.id + ' — ' + esc(p.motivo)).join('; ');
+  el.innerHTML = '<p>' + integ + '</p><p class="hint">Conferido em ' + esc(hora(d.gerado_em)) + ' (horário de Brasília). Textos dos termos arquivados: ' + d.termos.map((t) => 'versão ' + esc(t.versao)).join(', ') + '.</p>' +
+    '<div class="row"><a class="btn" href="/api/admin/aceites?formato=csv">Baixar planilha (Excel)</a><button class="btn" id="bJson">Baixar registro completo (JSON, com os textos)</button></div>' +
+    '<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Nº</th><th>Aceito em</th><th>E-mail</th><th>Versão</th><th>IP / país</th><th>Tempo na tela</th><th>Navegador</th><th>Protocolo</th></tr></thead><tbody>' +
+    (d.aceites.length ? d.aceites.slice().reverse().map((a) => '<tr><td>' + a.id + '</td><td>' + esc(hora(a.aceito_em)) + '</td><td>' + esc(a.email) + '</td><td>' + esc(a.versao) + '</td><td>' + esc(a.ip) + ' / ' + esc(a.pais) +
+      '</td><td>' + esc(a.segundos_na_tela) + ' s</td><td>' + esc(a.user_agent) + '</td><td class="h">' + esc(a.hash_registro) + '</td></tr>').join('')
+      : '<tr><td colspan="8">Nenhum aceite registrado ainda.</td></tr>') + '</tbody></table></div>';
+  document.getElementById('bJson').onclick = () => baixar(JSON.stringify(dados, null, 2), 'nexo-aceites-completo-' + d.gerado_em.slice(0, 10) + '.json', 'application/json');
+}).catch((e) => { el.innerHTML = '<p class="mal">' + esc(e.message) + '</p>'; });
+</script>
+</body>
+</html>

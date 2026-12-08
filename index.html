@@ -109,7 +109,7 @@ main{padding:20px max(3vw,16px) 60px}
   </div>
   <h2>Processos <span id="nProc"></span></h2>
   <ul id="lista"></ul>
-  <div class="lado-rod"><span id="indStatus">Carregando índices…</span><span>Dados só neste navegador: exporte o backup com frequência.</span></div>
+  <div class="lado-rod"><span id="indStatus">Carregando índices…</span><span>Dados só neste navegador: exporte o backup com frequência.</span><button type="button" class="lk" id="bTermos">Termos de uso</button></div>
 </aside>
 
 <style>
@@ -143,6 +143,19 @@ summary.gr{cursor:pointer;display:list-item}
 .chk{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--muted)}.chk input[type=checkbox]{width:18px;height:18px}
 .chk input[type=number],select#cFiltro{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+/* termos de uso: aceite obrigatório (tela por cima de tudo) */
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.lk{background:none;border:0;padding:2px 0;color:var(--acc);text-decoration:underline;cursor:pointer;font:inherit;text-align:left}
+body.com-termos{overflow:hidden}
+.termos-fundo{position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;justify-content:center;align-items:stretch;padding:16px}
+.termos-caixa{background:var(--paper);border:1px solid var(--line);border-radius:12px;max-width:860px;width:100%;display:flex;flex-direction:column;padding:20px 22px;gap:8px;min-height:0}
+.termos-caixa h2{margin:0;font-size:20px}
+.termos-txt{flex:1 1 auto;min-height:160px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:6px 16px;background:var(--bg);line-height:1.5;font-size:15px}
+.termos-txt h3,.termos-ler h3{font-size:16px;margin:16px 0 6px}.termos-txt p,.termos-ler p{margin:6px 0}.termos-al{padding-left:18px}
+.termos-decl{display:flex;flex-direction:column;gap:4px}.termos-decl .chk{color:var(--ink);align-items:flex-start}.termos-decl .chk input{margin-top:2px;flex:0 0 auto}
+.termos-erro{color:#b42318;font-weight:600;margin:0}.termos-erro:empty{display:none}
+.termos-reg{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:14px}.termos-reg dt{color:var(--muted)}.termos-reg dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:820px){.termos-fundo{padding:0}.termos-caixa{border-radius:0}}
 .nw{white-space:nowrap}
 .sist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .si{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
@@ -329,6 +342,7 @@ table.ass td p{text-indent:0;text-align:center}
 <script src="prazos.js?v=20261206a"></script>
 <script src="agenda.js?v=20261207a"></script>
 <script src="acordos.js?v=20261207a"></script>
+<script src="termos.js?v=20261208a"></script>
 <script>
 {
 const LS = 'atualiza-calculo:v1';
@@ -673,6 +687,7 @@ function render() {
   atualizarBadge();
   if (tela === 'intimacoes') return telaIntimacoes();
   if (tela === 'perfil') return telaPerfil();
+  if (tela === 'termos') return telaTermos();
   if (tela === 'modelos') return telaModelos();
   const p = proc();
   if (tela === 'carteira') return telaCarteira();
@@ -2160,7 +2175,115 @@ $('#main').addEventListener('click', (e) => {
   }
 });
 
-pronto.then(() => {
+// ---------- termos de uso: aceite obrigatório, registrado no servidor (functions/api/aceite.js) ----------
+// O aceite fica no registro central (Cloudflare D1, só e-mail/data/prova técnica — nunca dados de processos).
+// Em localhost (testes) não há servidor: o aceite fica só neste navegador.
+const TERMOS_LS = 'nexo:termos';
+const termosLocal = () => { try { return JSON.parse(localStorage.getItem(TERMOS_LS)) || null; } catch (e) { return null; } };
+const semServidor = () => location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const regLocal = (r) => ({versao: r.versao, hash: r.hash_termos, em: r.aceito_em, protocolo: r.hash_registro || '', id: r.id || null, local: !!r.local});
+const horaBR = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo'}) + ' (horário de Brasília)' : '';
+let termosHash = null, termosServ = null;
+async function hashTermos() {
+  if (termosHash) return termosHash;
+  const r = await fetch('termos.js', {cache: 'no-cache'});
+  if (!r.ok) throw new Error('termos.js indisponível');
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(await r.text()));
+  return (termosHash = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''));
+}
+async function consultarAceite() {
+  const r = await fetch('/api/aceite', {cache: 'no-store', credentials: 'same-origin'});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erro || 'resposta ' + r.status);
+  return (termosServ = d);
+}
+async function exigirTermos() {
+  if (typeof Termos === 'undefined') { banner('Não foi possível carregar os termos de uso. Recarregue a página com Ctrl+F5.'); return new Promise(() => {}); }
+  let hash = null; try { hash = await hashTermos(); } catch (e) { /* tratado abaixo */ }
+  const loc = termosLocal(), locVale = loc && loc.versao === Termos.versao && loc.hash === hash;
+  if (semServidor()) return locVale ? undefined : telaAceite(hash);
+  try {
+    const d = await consultarAceite();
+    if (d.aceito) { localStorage.setItem(TERMOS_LS, JSON.stringify(regLocal(d.registro))); return; }
+    return telaAceite(hash, d.hash !== hash ? 'Os termos foram atualizados. Recarregue a página com Ctrl+F5 antes de aceitar.' : '');
+  } catch (e) {
+    if (locVale && loc.protocolo) return; // registro já feito antes neste navegador; servidor fora do ar agora
+    return telaAceite(hash, 'Não foi possível consultar o registro de aceite agora (' + e.message + ').');
+  }
+}
+function telaAceite(hash, aviso) {
+  return new Promise((pronto) => {
+    const t0 = Date.now(), el = document.createElement('div');
+    el.id = 'termos'; el.className = 'termos-fundo'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'termosTit');
+    el.innerHTML = '<div class="termos-caixa"><h2 id="termosTit">Termos de uso e isenção de responsabilidade</h2>' +
+      '<p class="hint" style="margin:0">Versão ' + esc(Termos.versao) + ', de ' + dBR(Termos.data) + '. Leia até o fim e marque as declarações para usar o Nexo.</p>' +
+      '<p class="termos-erro">' + esc(aviso || '') + '</p>' +
+      '<div class="termos-txt" id="termosTxt" tabindex="0">' + Termos.html + '</div>' +
+      '<div class="termos-decl">' + Termos.declaracoes.map((d, i) => '<label class="chk"><input type="checkbox" data-decl="' + i + '"> <span>' + esc(d) + '</span></label>').join('') + '</div>' +
+      '<p class="termos-erro" id="termosErro" role="alert"></p>' +
+      '<div class="row" style="margin-top:4px"><button class="btn pri" id="bTermosOk" disabled>Concordo</button><span class="hint" id="termosFalta" style="margin:0"></span></div></div>';
+    document.body.appendChild(el); document.body.classList.add('com-termos');
+    const txt = $('#termosTxt', el), bt = $('#bTermosOk', el);
+    let fim = false;
+    const atualizar = () => {
+      if (!fim && txt.scrollTop + txt.clientHeight >= txt.scrollHeight - 8) fim = true;
+      const marcadas = [...el.querySelectorAll('[data-decl]')].every((c) => c.checked);
+      bt.disabled = !(fim && marcadas && hash);
+      $('#termosFalta', el).textContent = !hash ? 'Termos indisponíveis: recarregue a página.' : !fim ? 'Role o texto até o fim.' : !marcadas ? 'Marque todas as declarações.' : '';
+    };
+    txt.addEventListener('scroll', atualizar); el.addEventListener('change', atualizar); setTimeout(atualizar, 50);
+    bt.onclick = async () => {
+      bt.disabled = true; $('#termosErro', el).textContent = 'Registrando o aceite…';
+      try {
+        let reg;
+        if (semServidor()) reg = {versao: Termos.versao, hash_termos: hash, aceito_em: new Date().toISOString(), local: true};
+        else {
+          const r = await fetch('/api/aceite', {method: 'POST', credentials: 'same-origin', headers: {'content-type': 'application/json'},
+            body: JSON.stringify({versao: Termos.versao, hash, leuAteOFim: fim, segundos: Math.round((Date.now() - t0) / 1000), declaracoes: Termos.declaracoes})});
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.erro || 'resposta ' + r.status);
+          reg = d.registro; termosServ = Object.assign(termosServ || {}, {aceito: true, registro: reg});
+        }
+        localStorage.setItem(TERMOS_LS, JSON.stringify(regLocal(reg)));
+        el.remove(); document.body.classList.remove('com-termos'); pronto();
+      } catch (e) { $('#termosErro', el).textContent = 'O aceite não foi registrado: ' + e.message + ' Tente de novo; se o erro continuar, fale com o responsável pelo Nexo.'; atualizar(); }
+    };
+  });
+}
+const textoTermos = () => { const t = document.createElement('textarea'); t.innerHTML = Termos.html.replace(/<\/(p|h3)>/g, '\n\n').replace(/<br>\s*/g, '\n').replace(/<[^>]+>/g, '').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/([^\n])\n(?=[^\n])/g, '$1 ').replace(/\n{3,}/g, '\n\n'); return t.value.trim(); };
+function dadosAceite() {
+  const r = termosServ && termosServ.registro, loc = termosLocal();
+  if (r) return {email: r.email, em: r.aceito_em, login: r.login_em, ip: r.ip, pais: r.pais, nav: r.user_agent, versao: r.versao, hash: r.hash_termos, protocolo: r.hash_registro, id: r.id, decl: r.declaracoes ? JSON.parse(r.declaracoes) : Termos.declaracoes};
+  if (loc) return {em: loc.em, versao: loc.versao, hash: loc.hash, protocolo: loc.protocolo, id: loc.id, local: loc.local, decl: Termos.declaracoes};
+  return null;
+}
+function telaTermos() {
+  const a = dadosAceite();
+  const lin = (k, v) => v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : '';
+  $('#main').innerHTML = '<div class="titulo"><h2>Termos de uso e isenção de responsabilidade</h2></div>' +
+    '<div class="card"><h3>Seu aceite</h3>' + (a ? '<dl class="termos-reg">' + lin('E-mail (do login)', a.email) + lin('Aceito em', horaBR(a.em)) + lin('Login em', horaBR(a.login)) +
+      lin('Versão dos termos', a.versao) + lin('Identificação do texto (SHA-256)', a.hash) + lin('Protocolo do registro', a.protocolo) + lin('Nº do registro', a.id ? String(a.id) : '') +
+      lin('IP / país', [a.ip, a.pais].filter(Boolean).join(' / ')) + lin('Navegador', a.nav) + '</dl>' +
+      (a.local ? '<p class="hint">Aceite guardado só neste navegador (ambiente de teste, sem registro central).</p>' : '')
+      : '<p class="hint">Nenhum aceite encontrado.</p>') +
+    '<div class="row"><button class="btn" id="bComprov"' + (a ? '' : ' disabled') + '>Baixar comprovante</button>' +
+    (termosServ && termosServ.admin ? '<a class="btn" href="aceites.html">Registro de aceites (administração)</a>' : '') + '</div></div>' +
+    '<div class="card termos-ler"><p class="hint">Versão ' + esc(Termos.versao) + ', de ' + dBR(Termos.data) + '.</p>' + Termos.html +
+    '<p><b>Declarações aceitas:</b></p><ul>' + (a ? a.decl : Termos.declaracoes).map((d) => '<li>' + esc(d) + '</li>').join('') + '</ul></div>';
+  $('#bComprov').onclick = () => {
+    const x = dadosAceite(); if (!x) return;
+    const l = ['COMPROVANTE DE ACEITE — NEXO', '', 'Termos de uso e isenção de responsabilidade — versão ' + x.versao + ', de ' + dBR(Termos.data), '',
+      x.email ? 'E-mail (confirmado pelo login): ' + x.email : '', 'Aceito em: ' + horaBR(x.em) + ' — registro do servidor: ' + (x.em || ''),
+      x.login ? 'Login em: ' + horaBR(x.login) : '', x.ip ? 'IP: ' + x.ip + (x.pais ? ' — país: ' + x.pais : '') : '', x.nav ? 'Navegador: ' + x.nav : '',
+      'Identificação do texto aceito (SHA-256 do arquivo termos.js): ' + (x.hash || ''), x.protocolo ? 'Protocolo do registro (SHA-256 encadeado): ' + x.protocolo : 'Sem registro central (ambiente de teste).',
+      x.id ? 'Nº do registro: ' + x.id : '', '', 'Declarações marcadas:', ...x.decl.map((d) => '- ' + d), '', '———— ÍNTEGRA DO TEXTO ACEITO ————', '', textoTermos(), ''];
+    baixar(new Blob([l.filter((v, i, arr) => v !== '' || arr[i - 1] !== '').join('\r\n')], {type: 'text/plain;charset=utf-8'}), 'nexo-comprovante-aceite-v' + x.versao + '.txt');
+  };
+  if (!semServidor() && !termosServ) consultarAceite().then(() => { if (tela === 'termos') telaTermos(); }).catch(() => {});
+}
+$('#bTermos').onclick = () => pronto.then(() => { tela = 'termos'; atual = null; render(); window.scrollTo(0, 0); });
+
+pronto.then(exigirTermos).then(() => {
   render();
   checarBackup();
   carregarIndices().then(() => { if (aba === 'calculo' && proc()) render(); });

@@ -26,7 +26,7 @@ cálculo** que é juntada aos autos e acompanhar a carteira de processos (situa�
 - Endereço: https://nexo-jus.pages.dev (Cloudflare Pages, projeto `nexo-jus`, publica sozinho a cada push em
   `main`, raiz, sem build). **Login** pelo Cloudflare Zero Trust (plano Free): aplicação Access
   "nexo-jus - Cloudflare Pages" cobrindo `nexo-jus.pages.dev` e `*.nexo-jus.pages.dev` (prévias), login
-  One-time PIN, política Allow só com os e-mails autorizados, sessão de 24 h. Dar acesso a alguém = incluir
+  One-time PIN, política Allow só com os e-mails autorizados, sessão de 1 mês. Dar acesso a alguém = incluir
   o e-mail na política. Desde 08/12/2026; o GitHub Pages (goodspace-br.github.io) foi **desligado**
   (origem = None) — não religar, ficaria aberto sem login. O login controla só quem abre o site: os dados
   continuam no navegador de cada pessoa (§6).
@@ -34,8 +34,10 @@ cálculo** que é juntada aos autos e acompanhar a carteira de processos (situa�
 
 ## 2. Princípios inegociáveis
 
-1. **Privacidade.** Dados de processos ficam **só no navegador** (IndexedDB, §6). Nenhum servidor,
-   nenhuma API própria, nada no repositório. Backups são arquivos JSON que o usuário guarda.
+1. **Privacidade.** Dados de processos ficam **só no navegador** (IndexedDB, §6). Nenhum servidor
+   para dados de processos, nada no repositório. **Única exceção (08/12/2026):** o registro de aceite dos
+   Termos de uso (§16) — só e-mail, data, versão e prova técnica, no Cloudflare D1. Nunca acrescentar
+   dados de processos a esse registro. Backups são arquivos JSON que o usuário guarda.
    Qualquer integração futura não pode expor números de processo em lugar público (ex.: GitHub Action
    com lista de processos = proibido).
 2. **Cálculo desde a origem.** Nunca atualizar um total anterior. Cada atualização refaz tudo a partir
@@ -64,6 +66,10 @@ Site estático, sem build e sem dependências de runtime.
 | `peticoes.js` | Petições (§14): campos automáticos, extenso, preenchimento de modelos, ZIP, HTML→DOCX, leitura de .docx. UMD: `window.Peticoes`. |
 | `modelos.js` | Modelos padrão de petição (§14.2). UMD: `window.Modelos`. |
 | `agenda.js` | Painel (§15): eventos de prazo e de acordo, processos parados, link do Google Agenda, `.ics`, planilha CSV. UMD: `window.Agenda`. |
+| `termos.js` | Texto dos Termos de uso, versão, data e declarações (§16). UMD: `window.Termos`. O SHA-256 do arquivo inteiro identifica o texto aceito. |
+| `functions/` | Cloudflare Pages Functions do registro de aceites (§16): `api/aceite.js`, `api/admin/aceites.js`, `_lib/`. Únicas partes que rodam em servidor. |
+| `aceites.html` | Página de administração do registro de aceites (só para `ADMIN_EMAILS`). |
+| `_routes.json` | Só `/api/*` passa pelas Functions; o resto é arquivo estático. |
 | `acordos.js` | Acordos de parcelamento (§15.2): gerar parcelas, resumo, descumprimento, pagamentos para o cálculo. UMD: `window.Acordos`. |
 | `indices.json` | Valores mensais (%) de INPC, IPCA, IGP-M, Selic e Taxa Legal. **Gerado pela Action**, não editar à mão. |
 | `scripts/atualiza_indices.py` | Baixa as séries do BCB (SGS) e grava `indices.json`. |
@@ -408,7 +414,7 @@ Impressão (lições):
 ## 10. Testes e fluxo de trabalho
 
 ```bash
-npm test                 # calc, leitor, djen, prazos, peticoes, agenda (Node) e datajud_test.py (Python); nenhum usa rede
+npm test                 # calc, leitor, djen, prazos, peticoes, agenda, aceite, funcoes (Node) e datajud_test.py (Python); nenhum usa rede
 python tests/e2e.py      # requer: pip install playwright && python -m playwright install chromium
 python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file://: indices.json não carrega)
 ```
@@ -682,3 +688,43 @@ ajuizar" foi **recusada** — não implementar sem novo pedido). Menores (valor 
   (data, sistema, resultado, valor encontrado, evento, observações). Valores encontrados **não** entram
   no cálculo (levantamento vai em Pagamentos).
 - Modelo novo `pad-sisbajud` (penhora on-line com repetição programada; arts. 835, I, e 854, §§ 2º e 5º, CPC).
+
+## 16. Termos de uso e registro de aceite (08/12/2026)
+
+Pedido do usuário: isenção de responsabilidade "bem completa" e **o máximo de prova** de que cada usuário
+aceitou. Texto aprovado por ele em 08/12/2026 (com ajustes: 6.1 e 6.8 descrevem o registro; 8.2 sem colchetes,
+porque ele pode vender a ferramenta). Ele foi alertado de que o CDC alcança fornecedor pessoa física e de que
+um contrato com cada cliente é a prova mais forte; a cláusula 8.1 tem a ressalva "na máxima extensão permitida".
+
+- **Texto**: `termos.js` (`versao`, `data`, `declaracoes[]`, `html`). **Mudar qualquer byte = texto novo**:
+  aumentar `versao` e `data` (e o `?v=` no `index.html`); todos aceitam de novo. Nada de dados reais no texto.
+- **Tela de aceite** (`telaAceite`, antes do primeiro `render`): texto rolável, cinco declarações em caixas
+  separadas, botão "Concordo" só depois de rolar até o fim e marcar todas. Por cima de tudo (z-index 1000).
+- **Registro central** (`functions/api/aceite.js`): GET diz se o e-mail logado já aceitou o texto vigente
+  (e se é administrador); POST grava. O e-mail vem do **token do Cloudflare Access** (`Cf-Access-Jwt-Assertion`,
+  assinatura RS256 conferida com as chaves do time, `aud` e `iss` conferidos) — nunca do corpo. Data/hora do
+  servidor, login (iat), IP (`cf-connecting-ip`), país, navegador, segundos na tela, leitura até o fim,
+  declarações (texto exato), SHA-256 do `termos.js` publicado (o servidor recalcula pelo `ASSETS` e recusa
+  hash/versão diferentes com 409) e **íntegra do texto arquivada** na tabela `termos`.
+- **Prova de integridade**: cada registro guarda `hash_anterior` e `hash_registro` = SHA-256 dos campos em
+  ordem fixa (`CAMPOS` em `_lib/nucleo.mjs` — **não mudar a ordem**). Gatilhos no banco recusam UPDATE/DELETE
+  em `aceites` e `termos`. `verificarCadeia` aponta registro alterado, apagado ou inserido fora de ordem.
+  Limite honesto: quem administra a conta do Cloudflare pode apagar os gatilhos; a cadeia denuncia alterações
+  no meio, mas não a remoção dos últimos registros — por isso, baixar o JSON completo periodicamente.
+- **Administração**: `aceites.html` + `GET /api/admin/aceites` (JSON com integridade e textos; `?formato=csv`).
+  Só para e-mails em `ADMIN_EMAILS`. Link aparece na tela "Termos de uso" para o administrador.
+- **Comprovante do usuário**: tela "Termos de uso" (link no rodapé da lateral) mostra o aceite e baixa um .txt
+  com os dados do registro e a íntegra do texto.
+- **Navegador**: `localStorage['nexo:termos']` = `{versao, hash, em, protocolo, id}` (fora do backup). Em
+  produção, o servidor é a fonte da verdade; se o servidor falhar e este navegador já tiver protocolo da mesma
+  versão, o Nexo abre. Em localhost/file:// não há servidor: aceite só local (é o que o e2e testa).
+- **Configuração no Cloudflare (não vai para o repositório público)**: banco D1 vinculado como `DB` ao projeto
+  `nexo-jus` (só produção; prévias não usam o registro — configurar lá também se passar a usar prévias); variáveis `ACCESS_TEAM_DOMAIN` (domínio do time do Access),
+  `ACCESS_AUD` (AUD tag da aplicação "nexo-jus - Cloudflare Pages") e `ADMIN_EMAILS`. Sem isso, o POST responde
+  500 "não configurado" e ninguém consegue aceitar (logo, ninguém entra).
+- Testes: `tests/aceite.test.mjs` (JWT válido/forjado/expirado/de outra aplicação, cadeia, pedido, termos sem
+  colchetes, CSV) e `tests/funcoes.test.mjs` (as duas Functions com SQLite real via `node:sqlite` no lugar do D1:
+  e-mail do login e não do corpo, 409/400 sem gravar, encadeamento, gatilhos, admin 403/200, CSV, sem
+  configuração). `e2e.py`: botão travado até rolar e marcar, aceite lembrado, comprovante, versão nova pede de
+  novo, contexto novo pede de novo. As Functions **não foram compiladas pelo wrangler localmente** (download
+  bloqueado); a compilação real é a do Cloudflare ao publicar.

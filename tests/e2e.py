@@ -125,6 +125,23 @@ def conferir_docx(caminho):
     return doc, cab, rod
 
 
+def aceitar_termos(pg):
+    """Tela de aceite dos termos: botão só libera depois de rolar até o fim e marcar todas as declarações."""
+    pg.wait_for_selector("#termos")
+    assert pg.is_disabled("#bTermosOk")
+    for c in pg.locator("[data-decl]").all():
+        c.check()
+    pg.wait_for_timeout(100)
+    assert pg.is_disabled("#bTermosOk"), "não pode aceitar sem rolar o texto até o fim"
+    pg.eval_on_selector("#termosTxt", "e => { e.scrollTop = e.scrollHeight; e.dispatchEvent(new Event('scroll')); }")
+    pg.locator("[data-decl]").first.uncheck()
+    assert pg.is_disabled("#bTermosOk"), "não pode aceitar com declaração desmarcada"
+    pg.locator("[data-decl]").first.check()
+    assert pg.is_enabled("#bTermosOk")
+    pg.click("#bTermosOk")
+    pg.wait_for_selector("#termos", state="detached")
+
+
 def porta_livre():
     with socket.socket() as so:
         so.bind(("127.0.0.1", 0))
@@ -149,6 +166,7 @@ def main():
             pg.on("pageerror", lambda e: erros.append(str(e)))
             pg.goto(f"http://127.0.0.1:{porta}/")
             pg.wait_for_timeout(400)
+            aceitar_termos(pg)
 
             pg.click("#bNovo")
             pg.fill("[data-k=numero]", "0000000-00.2026.8.24.0000")
@@ -504,12 +522,29 @@ def main():
                 pg.click("#bPlanilha")
             assert dl.value.suggested_filename.endswith(".csv")
 
+            # ---------- termos de uso: aceite lembrado, tela própria e comprovante ----------
+            pg.reload()
+            pg.wait_for_timeout(500)
+            assert pg.locator("#termos").count() == 0  # já aceito neste navegador
+            pg.click("#bTermos")
+            assert "Seu aceite" in pg.inner_text("#main") and "Limitação de responsabilidade" in pg.inner_text("#main")
+            with pg.expect_download() as dl:
+                pg.click("#bComprov")
+            comp = Path(dl.value.path()).read_text(encoding="utf-8")
+            assert "COMPROVANTE DE ACEITE" in comp and "ÍNTEGRA DO TEXTO ACEITO" in comp and "8.2. Se o Nexo" in comp, comp[:400]
+            assert "Concordo com estes Termos" in comp
+            # termos mudaram (outra versão): pede aceite de novo
+            pg.evaluate("() => { const t = JSON.parse(localStorage.getItem('nexo:termos')); t.versao = '0'; localStorage.setItem('nexo:termos', JSON.stringify(t)); }")
+            pg.reload()
+            aceitar_termos(pg)
+
             # ---------- dados no localStorage (versões anteriores) passam para o IndexedDB ----------
             ctx = b.new_context()
             pg2 = ctx.new_page()
             pg2.on("pageerror", lambda e: erros.append(str(e)))
             pg2.goto(f"http://127.0.0.1:{porta}/")
             pg2.wait_for_timeout(400)
+            aceitar_termos(pg2)  # outro navegador (contexto novo): pede o aceite de novo
             pg2.evaluate("p => localStorage.setItem('atualiza-calculo:v1', JSON.stringify({processos: [p], ultimoBackup: null}))", processo_antigo())
             pg2.reload()
             pg2.wait_for_timeout(600)
