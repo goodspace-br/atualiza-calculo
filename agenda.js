@@ -15,12 +15,27 @@
   const soDig = (s) => String(s || '').replace(/\D/g, '');
   const encerrado = (p) => /encerrad|arquivad|extint/i.test(String(p.fase || ''));
 
-  // Eventos com data: prazo em curso de cada processo e parcelas de acordo em aberto (acordo em cumprimento).
+  // ---------- audiências ----------
+  const TIPOS_AUD = {conciliacao: 'Conciliação/mediação', instrucao: 'Instrução e julgamento', saneamento: 'Saneamento', outra: 'Outra'};
+  const MODALIDADES_AUD = {virtual: 'Virtual (videoconferência)', presencial: 'Presencial', hibrida: 'Híbrida'};
+  const HORA = /^\d{2}:\d{2}$/;
+  function tituloAudiencia(a) {
+    const t = {conciliacao: 'Audiência de conciliação/mediação', instrucao: 'Audiência de instrução e julgamento', saneamento: 'Audiência de saneamento'}[a.tipo] || (a.descricao ? 'Audiência: ' + a.descricao : 'Audiência');
+    return t + (a.modalidade === 'virtual' ? ' (virtual)' : a.modalidade === 'hibrida' ? ' (híbrida)' : '');
+  }
+  // Audiências ainda designadas, da mais próxima para a mais distante.
+  const designadas = (p) => (p.audiencias || []).filter((a) => (a.situacao || 'designada') === 'designada' && a.data && ISO.test(a.data))
+    .sort((x, y) => (x.data + (x.hora || '')).localeCompare(y.data + (y.hora || '')));
+
+  // Eventos com data: prazo em curso de cada processo, audiências designadas e parcelas de acordo em aberto (acordo em cumprimento).
   function eventos(processos) {
     const out = [];
     (processos || []).forEach((p) => {
       const z = p.prazo || {};
       if (z.data && ISO.test(z.data)) out.push({tipo: 'prazo', pid: p.id, numero: p.numero || '', passivo: p.passivo || '', data: z.data.slice(0, 10), titulo: z.descricao || 'Prazo'});
+      designadas(p).forEach((a) => out.push({tipo: 'audiencia', pid: p.id, audId: a.id, numero: p.numero || '', passivo: p.passivo || '', data: a.data.slice(0, 10),
+        hora: HORA.test(a.hora || '') ? a.hora : '', titulo: tituloAudiencia(a), link: String(a.link || '').trim(), local: String(a.local || '').trim(),
+        modalidade: a.modalidade || ''}));
       (p.acordos || []).filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').forEach((a) => {
         const abertas = (a.parcelas || []).filter((x) => !x.pagoEm && x.venc && ISO.test(x.venc));
         const P = (a.parcelas || []).filter((y) => !y.entrada);
@@ -31,7 +46,7 @@
         });
       });
     });
-    return out.sort((a, b) => a.data.localeCompare(b.data) || String(a.numero).localeCompare(String(b.numero)));
+    return out.sort((a, b) => a.data.localeCompare(b.data) || (a.hora || '').localeCompare(b.hora || '') || String(a.numero).localeCompare(String(b.numero)));
   }
 
   // Separa por urgência. Das parcelas de acordo, só a vencida mais antiga e a próxima de cada acordo
@@ -62,6 +77,7 @@
     (p.peticoes || []).forEach((x) => { add(x.protocoladaEm, 'Petição protocolada'); add(x.criada, 'Petição criada'); });
     (p.bens || []).forEach((b) => add(b.data, 'Pesquisa de bens (' + (b.sistema || 'sistema') + ')'));
     (p.acordos || []).forEach((a) => { add(a.data, 'Acordo'); (a.parcelas || []).forEach((x) => add(x.pagoEm, 'Pagamento de acordo')); });
+    (p.audiencias || []).forEach((a) => { add(a.criada, 'Audiência designada'); if (a.situacao === 'realizada') add(a.data, 'Audiência realizada'); });
     add(p.faseEm, 'Situação alterada');
     add(p.criado, 'Cadastro');
     if (!c.length) return null;
@@ -81,16 +97,32 @@
   function textoEvento(e, opt) {
     const o = opt || {};
     const proc = e.numero ? 'Proc. ' + e.numero : 'Processo sem número';
+    if (e.tipo === 'audiencia') {
+      const det = [e.hora ? 'Horário: ' + e.hora + ' (horário de Brasília).' : 'Horário não informado: conferir no eproc.',
+        e.modalidade ? 'Modalidade: ' + (MODALIDADES_AUD[e.modalidade] || e.modalidade) + '.' : '', e.link ? 'Link: ' + e.link : '', e.local ? 'Local: ' + e.local : '',
+        o.comParte && e.passivo ? 'Parte: ' + e.passivo : '', 'Conferir data, hora e link no eproc. Gerado pelo Nexo.'].filter(Boolean).join('\n');
+      return {titulo: e.titulo + ' — ' + proc, det, local: e.link || e.local || ''};
+    }
     const titulo = (e.tipo === 'acordo' ? '' : 'Prazo: ') + e.titulo + ' — ' + proc;
     const det = [e.tipo === 'acordo' ? 'Vencimento de parcela de acordo: conferir se foi paga.' : 'Data final do prazo (conferir no eproc).',
       o.comParte && e.passivo ? 'Parte: ' + e.passivo : '', e.valor ? 'Valor: R$ ' + e.valor.toLocaleString('pt-BR', {minimumFractionDigits: 2}) : '', 'Gerado pelo Nexo.'].filter(Boolean).join('\n');
-    return {titulo, det};
+    return {titulo, det, local: ''};
   }
   const compacta = (s) => String(s).slice(0, 10).replace(/-/g, '');
-  // Abre o formulário de novo evento do Google Agenda já preenchido (evento de dia inteiro); o usuário confere e salva.
+  // Início e fim de um evento com hora (duração padrão de 1 h), como 'AAAAMMDDTHHMMSS' no horário local informado.
+  // Brasília não tem horário de verão desde 2019: UTC = local + 3 h (usado no .ics, em UTC).
+  function horario(e, minutos, utc) {
+    const [y, m, d] = e.data.split('-').map(Number), [h, mi] = e.hora.split(':').map(Number);
+    const f = (dt) => dt.toISOString().replace(/[-:]/g, '').slice(0, 15) + (utc ? 'Z' : '');
+    const ini = new Date(Date.UTC(y, m - 1, d, h + (utc ? 3 : 0), mi));
+    return [f(ini), f(new Date(ini.getTime() + (minutos || 60) * 60000))];
+  }
+  // Abre o formulário de novo evento do Google Agenda já preenchido; o usuário confere e salva.
+  // Prazos e parcelas: dia inteiro. Audiência com hora: evento de 1 h no fuso de Brasília.
   function linkGoogle(e, opt) {
     const t = textoEvento(e, opt);
-    const q = 'action=TEMPLATE&text=' + encodeURIComponent(t.titulo) + '&dates=' + compacta(e.data) + '/' + compacta(somaDias(e.data, 1)) + '&details=' + encodeURIComponent(t.det);
+    const datas = e.hora ? horario(e, 60).join('/') + '&ctz=America/Sao_Paulo' : compacta(e.data) + '/' + compacta(somaDias(e.data, 1));
+    const q = 'action=TEMPLATE&text=' + encodeURIComponent(t.titulo) + '&dates=' + datas + '&details=' + encodeURIComponent(t.det) + (t.local ? '&location=' + encodeURIComponent(t.local) : '');
     return 'https://calendar.google.com/calendar/render?' + q;
   }
   // Arquivo .ics (iCalendar) com eventos de dia inteiro e lembrete na véspera. O UID é estável para o
@@ -100,12 +132,21 @@
   function ics(evs, opt) {
     const o = opt || {}, agora = (o.agora || new Date().toISOString()).replace(/[-:]/g, '').replace(/\.\d+/, '').slice(0, 15) + 'Z';
     const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nexo//Prazos//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Nexo — prazos'];
+    const alarme = (t, gatilho) => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escIcs(t.titulo), 'TRIGGER:' + gatilho, 'END:VALARM'];
     (evs || []).forEach((e) => {
       const t = textoEvento(e, o);
+      if (e.tipo === 'audiencia') {
+        // UID só pelo id da audiência: se for redesignada, reimportar atualiza o mesmo evento
+        const quando = e.hora ? (([i, f]) => ['DTSTART:' + i, 'DTEND:' + f])(horario(e, 60, true)) : ['DTSTART;VALUE=DATE:' + compacta(e.data), 'DTEND;VALUE=DATE:' + compacta(somaDias(e.data, 1))];
+        L.push('BEGIN:VEVENT', 'UID:nexo-audiencia-' + (e.audId || e.pid) + '@nexo', 'DTSTAMP:' + agora, ...quando,
+          'SUMMARY:' + escIcs(t.titulo), 'DESCRIPTION:' + escIcs(t.det), ...(t.local ? ['LOCATION:' + escIcs(t.local)] : []), ...(e.link ? ['URL:' + e.link] : []),
+          'TRANSP:OPAQUE', ...alarme(t, '-P1D'), ...(e.hora ? alarme(t, '-PT1H') : []), 'END:VEVENT');
+        return;
+      }
       L.push('BEGIN:VEVENT', 'UID:nexo-' + e.tipo + '-' + (e.parcelaId || e.pid) + '-' + compacta(e.data) + '@nexo', 'DTSTAMP:' + agora,
         'DTSTART;VALUE=DATE:' + compacta(e.data), 'DTEND;VALUE=DATE:' + compacta(somaDias(e.data, 1)),
         'SUMMARY:' + escIcs(t.titulo), 'DESCRIPTION:' + escIcs(t.det), 'TRANSP:TRANSPARENT',
-        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + escIcs(t.titulo), 'TRIGGER:-PT15H', 'END:VALARM', 'END:VEVENT');
+        ...alarme(t, '-PT15H'), 'END:VEVENT');
     });
     L.push('END:VCALENDAR');
     return L.map(dobra).join('\r\n') + '\r\n';
@@ -124,5 +165,6 @@
     return '﻿' + [cab, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n') + '\r\n';
   }
 
-  return {eventos, grupos, ultimaMov, parados, linkGoogle, ics, csv, entre, somaDias, dBR, encerrado};
+  return {eventos, grupos, ultimaMov, parados, linkGoogle, ics, csv, entre, somaDias, dBR, encerrado,
+    TIPOS_AUD, MODALIDADES_AUD, tituloAudiencia, designadas};
 });

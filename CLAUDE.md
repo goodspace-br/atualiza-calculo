@@ -309,6 +309,9 @@ processo = {
   acordos: [{id, data, evento, situacao:'cumprimento'|'descumprido'|'quitado', multa, obs,
              parcelas:[{id, venc, valor, pagoEm, valorPago /*'' = o mesmo valor*/, entrada}]}],
   bens: [{id, data, sistema, resultado:'requerida'|'deferida'|'positiva'|'parcial'|'negativa', valor, evento, obs}],
+  audiencias: [{id, criada, data, hora 'HH:MM', tipo:'conciliacao'|'instrucao'|'saneamento'|'outra', descricao, modalidade:'virtual'|'presencial'|'hibrida',
+                link, local, evento, participantes, situacao:'designada'|'realizada'|'nao-realizada'|'cancelada', resultado, ataEvento, obs,
+                proposta, checklist:{i:true}, historico:[{data, hora, em, motivo}], calculo:{data, total, em}|null, fonte, acordoId}],  // §15.5
   valorAnterior: {data, valor}   // valor apresentado nos autos pelo método antigo (comparação)
 }
 ```
@@ -433,6 +436,8 @@ python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file:
 - `agenda.test.js`: grupos de urgência, parcelas de acordo no painel, última movimentação/parados, link do
   Google Agenda, `.ics`, CSV; acordos (gerar, resumo, pagamento a menor, multa, pagamentos sem duplicar).
 - `e2e.py` também cobre (07/12/2026): acordo pelo formulário, lançar pagamentos, bens, Painel (.ics), Carteira (recalcular e planilha).
+  E (09/12/2026) audiências: sugestão lida de intimação fictícia, registrar, Entrar, Google com hora, .ics em UTC, cálculo para a data,
+  redesignação com histórico, carta de preposição, resultado com acordo, Painel.
 - `peticoes.test.js`: extenso, data, máscara CNJ, valores automáticos, preencher, modelos padrão só
   com campos conhecidos, ZIP/unzip (inclusive deflate).
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
@@ -602,7 +607,7 @@ Roadmap (ideias do usuário, sem decisão de escopo ainda):
   da_parte_executada (contraída: "em nome **da** parte executada" — nunca escrever "de {{parte_executada}}"
   antes de substantivo), valor_total, valor_sem_custas, valor_custas, data_calculo, resumo_calculo
   (tabela), dados_bancarios, por_procurador, local_data, data_extenso, assinatura (nome + OAB/UF,
-  decisão do usuário). Valores vêm do **último cálculo salvo no histórico**.
+  decisão do usuário), audiencia_tipo/data/hora/link (§15.5). Valores vêm do **último cálculo salvo no histórico**.
 - `modelos.js`: mini-marcação por parágrafo (`c|` centro, `s|` sem recuo, `q|` qualificação 4 cm,
   `cit|` citação, `d|` direita, `''` linha em branco). Modelos: cumprimento de sentença, impugnação aos
   embargos monitórios, CAGED/PrevJud, suspensão por inventário, dados bancários p/ alvará, juntada de
@@ -688,6 +693,36 @@ ajuizar" foi **recusada** — não implementar sem novo pedido). Menores (valor 
   (data, sistema, resultado, valor encontrado, evento, observações). Valores encontrados **não** entram
   no cálculo (levantamento vai em Pagamentos).
 - Modelo novo `pad-sisbajud` (penhora on-line com repetição programada; arts. 835, I, e 854, §§ 2º e 5º, CPC).
+
+### 15.5 Audiências (seção "Audiências" do processo, 09/12/2026)
+Pedido do usuário: aba para audiências "eventuais", o mais prática possível. Proposta aprovada por inteiro.
+- Cartão por audiência (`cartaoAudiencia`), editável no lugar: data, hora, tipo, modalidade, link (virtual/híbrida) ou local
+  (presencial/híbrida), evento que designou, quem participa, situação. Designadas primeiro (da mais próxima), depois as demais.
+  Aba com "!" quando há designada em até 7 dias ou que já passou sem resultado (`audProxima`).
+- Botões: Entrar na audiência (link), + Google Agenda (com hora), .ics da audiência, Redesignar (data anterior vai para
+  `historico`), Excluir. Preparação (`<details>`, aberta a 7 dias ou menos; estado guardado em `audUi.prep`): lista
+  `CHECK_AUD`, limites da proposta de acordo, **"Calcular o débito para a data da audiência"** (só mostra; não vai para o
+  histórico — evita confundir o "último cálculo salvo" das petições), atalhos para os 3 modelos.
+- Resultado (situação ≠ designada, ou designada que já passou): resultado, evento da ata, observações; "Acordo celebrado" →
+  "Registrar o acordo" abre a aba Acordo com a data da audiência; o acordo guarda `audienciaId` e a audiência, `acordoId`.
+- **DJEN** (`Djen.audiencia(it)`): acha "audiência" + data (dd/mm/aaaa ou por extenso) depois da palavra (ou logo antes),
+  hora ("às 14h30min", "às 9 horas", "Hora: 13:45"), tipo, modalidade, link de videoconferência (Teams/Zoom/Meet/Webex…;
+  `textoPlano` passou a manter o endereço de `<a href>`), local/sala, redesignação e cancelamento. **Só datas ≥ disponibilização**
+  (ignora "audiência realizada em…"). Sugestão na intimação e no topo da aba ("Encontrado nas intimações"), com data e hora
+  editáveis; Registrar cria ou, se já houver designada do mesmo tipo (ou só uma), **atualiza** guardando a anterior no histórico.
+  Cancelamento só marca se houver audiência designada. Flag `audTratada` no item.
+- **Painel/agenda** (`agenda.js`): evento `tipo:'audiencia'` com hora; "já passou: registre o resultado" quando vencida.
+  Google: evento de 1 h com `ctz=America/Sao_Paulo` e `location`. `.ics`: horário em UTC (Brasília = UTC−3, sem horário de
+  verão desde 2019 — rever se voltar), lembretes na véspera e 1 h antes, UID **só pelo id da audiência** (reimportar após
+  redesignação atualiza o mesmo evento). Designação e audiência realizada contam como movimentação.
+- Petições: campos `audiencia_tipo` ("audiência de conciliação"…), `audiencia_data`, `audiencia_hora` (14h30), `audiencia_link`;
+  `audienciaCtx(p)` = a do cartão onde se clicou no modelo, senão a próxima designada. Modelos (categoria "Audiência"):
+  `pad-carta-preposicao` (art. 334, § 10; **assinada pelo representante legal do cliente**, sem `{{assinatura}}` — exceção
+  no teste), `pad-audiencia-videoconferencia` (arts. 236, § 3º, e 334, § 7º; Res. CNJ 354/2020), `pad-audiencia-redesignacao`
+  (art. 362, II e § 1º). `sugerirModelo`: intimação com "audiência" sugere a carta de preposição.
+- Testes: `djen.test.js` (designação com link, redesignação por extenso com sala, formato "Data:/Hora:", cancelamento,
+  audiência passada → null), `agenda.test.js` (eventos com hora, Google com fuso, .ics em UTC e lembretes, movimentação),
+  `peticoes.test.js` (campos e modelos).
 
 ## 16. Termos de uso e registro de aceite (08/12/2026)
 

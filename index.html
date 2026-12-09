@@ -157,6 +157,10 @@ body.com-termos{overflow:hidden}
 .termos-reg{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:14px}.termos-reg dt{color:var(--muted)}.termos-reg dd{margin:0;overflow-wrap:anywhere}
 @media(max-width:820px){.termos-fundo{padding:0}.termos-caixa{border-radius:0}}
 .nw{white-space:nowrap}
+.aud{border-left:4px solid var(--acc)}.aud.passou{border-left-color:var(--warn)}.aud.encerrada{border-left-color:var(--line);opacity:.9}
+.aud-cab{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;justify-content:space-between}.aud-cab h3{margin:0}
+.chk-l{display:flex;flex-direction:column;gap:2px;margin:6px 0}
+.ev-aud{background:var(--soft)}
 .sist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .si{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
 .res-positiva,.res-parcial{color:var(--acc);font-weight:600}.res-negativa{color:var(--bad);font-weight:600}.res-requerida,.res-deferida{color:var(--warn);font-weight:600}
@@ -336,11 +340,11 @@ table.ass td p{text-indent:0;text-align:center}
 <div id="impPet"></div>
 
 <script src="calc.js?v=20261207b"></script>
-<script src="peticoes.js?v=20261207a"></script>
-<script src="modelos.js?v=20261207b"></script>
-<script src="djen.js?v=20261206d"></script>
+<script src="peticoes.js?v=20261209a"></script>
+<script src="modelos.js?v=20261209a"></script>
+<script src="djen.js?v=20261209a"></script>
 <script src="prazos.js?v=20261206a"></script>
-<script src="agenda.js?v=20261207a"></script>
+<script src="agenda.js?v=20261209a"></script>
 <script src="acordos.js?v=20261207a"></script>
 <script src="termos.js?v=20261208a"></script>
 <script>
@@ -418,6 +422,7 @@ function migrarPet(p) {
   (p.historico || []).forEach((h) => { if (!h.id) h.id = 'h' + uid(); }); // a petição guarda qual cálculo usou
   if (!Array.isArray(p.acordos)) p.acordos = []; // acordos de parcelamento (07/12/2026)
   if (!Array.isArray(p.bens)) p.bens = [];       // pesquisa de bens por sistema (07/12/2026)
+  if (!Array.isArray(p.audiencias)) p.audiencias = []; // audiências (09/12/2026)
 }
 function garantirPet() {
   const pf = db.perfil = Object.assign({advogados: [], cidade: '', email: '', telefone: '', clientes: []}, db.perfil || {});
@@ -512,7 +517,7 @@ function novoProcesso() {
   return {id: uid(), numero: '', partes: '', ativo: '', passivo: '', origem: 'execucao', fase: FASES[0], prazo: {descricao: '', data: ''}, anotacoes: '', criado: hoje(),
     criterio: {versao: 2, fonte: '', indices: [], fonteCorrecao: '', jurosTipo: 'fixo', juros: '', jurosNegativo: 'zerar', fonteJuros: '', multa: '', fonteMulta: '', multaDemonstracao: '', obs: ''},
     parcelas: [], pagamentos: [], despesas: [], honorarios: [], acrescimos: [], historico: [], valorAnterior: {data: '', valor: ''}, obsFinais: '',
-    juizo: '', autosOriginarios: '', qualifAtivo: '', qualifPassivo: '', tratamento: 'neutro', peticoes: [], acordos: [], bens: []};
+    juizo: '', autosOriginarios: '', qualifAtivo: '', qualifPassivo: '', tratamento: 'neutro', peticoes: [], acordos: [], bens: [], audiencias: []};
 }
 const proc = () => db.processos.find((p) => p.id === atual);
 const soDig = (s) => String(s || '').replace(/\D/g, '');
@@ -563,11 +568,13 @@ const temAcordos = () => typeof Acordos !== 'undefined' && typeof Acordos.resumo
 const cfg = () => (db.config = Object.assign({diasParado: 90, agendaParte: false, janela: 7}, db.config || {}));
 const diasTxt = (n) => n + (n === 1 ? ' dia' : ' dias');
 function linhaEvento(e) {
-  const quando = e.dias < 0 ? 'vencido há ' + diasTxt(-e.dias) : e.dias === 0 ? 'hoje' : 'em ' + diasTxt(e.dias);
-  return '<tr><td class="nw"><b>' + dBR(e.data) + '</b><div class="hint" style="margin:0">' + quando + '</div></td>' +
+  const aud = e.tipo === 'audiencia';
+  const quando = e.dias < 0 ? (aud ? 'já passou: registre o resultado' : 'vencido há ' + diasTxt(-e.dias)) : e.dias === 0 ? 'hoje' : e.dias === 1 && aud ? 'amanhã' : 'em ' + diasTxt(e.dias);
+  return '<tr' + (aud ? ' class="ev-aud"' : '') + '><td class="nw"><b>' + dBR(e.data) + (e.hora ? ' às ' + esc(e.hora) : '') + '</b><div class="hint" style="margin:0">' + quando + '</div></td>' +
     '<td>' + esc(e.titulo) + (e.valor ? ' · ' + brl(e.valor) : '') +
     '<div class="hint" style="margin:0">' + esc(e.numero || 'Sem número') + (e.passivo ? ' · ' + esc(e.passivo) : '') + '</div></td>' +
-    '<td class="num nw"><button class="btn sm pri" data-pnabrir="' + esc(e.pid) + '" data-pnaba="' + (e.tipo === 'acordo' ? 'acordo' : 'processo') + '">Abrir</button> ' +
+    '<td class="num nw"><button class="btn sm pri" data-pnabrir="' + esc(e.pid) + '" data-pnaba="' + (e.tipo === 'acordo' ? 'acordo' : aud ? 'audiencias' : 'processo') + '">Abrir</button> ' +
+    (aud && e.link ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(e.link) + '">Entrar</a> ' : '') +
     '<a class="btn sm" target="_blank" rel="noopener" title="Abre o Google Agenda com o evento preenchido; confira e salve" href="' + esc(Agenda.linkGoogle(e, {comParte: cfg().agendaParte})) + '">+ Google Agenda</a></td></tr>';
 }
 const tabEventos = (L, vazio) => L.length ? '<div class="scroll"><table class="tbl"><tbody>' + L.map(linhaEvento).join('') + '</tbody></table></div>' : '<p class="vazio">' + vazio + '</p>';
@@ -585,13 +592,13 @@ function telaPainel() {
     '<h4 class="gr prox">Hoje</h4>' + tabEventos(g.hoje, 'Nada vence hoje.') +
     '<h4 class="gr">Próximos ' + c.janela + ' dias</h4>' + tabEventos(g.proximos, 'Nada nos próximos ' + c.janela + ' dias.') +
     (g.depois.length ? '<details><summary class="gr">Mais adiante (' + g.depois.length + ')</summary>' + tabEventos(g.depois, '') + '</details>' : '') +
-    '<p class="hint">Prazos vêm do "Prazo em curso" de cada processo; vencimentos, das parcelas em aberto dos acordos em cumprimento. A data final continua sendo conferida no eproc.</p></div>' +
+    '<p class="hint">Prazos vêm do "Prazo em curso" de cada processo; audiências, da aba Audiências (as designadas); vencimentos, das parcelas em aberto dos acordos em cumprimento. A data final continua sendo conferida no eproc.</p></div>' +
     '<div class="card"><h3>Levar para o Google Agenda</h3>' +
     '<p class="hint" style="margin-top:0"><b>Um por um:</b> o botão "+ Google Agenda" de cada linha abre o Google Agenda com o evento preenchido; confira e clique em Salvar.<br>' +
     '<b>Todos de uma vez:</b> baixe o arquivo e, no Google Agenda (computador), vá em Configurações → Importar e exportar → Importar. Importar de novo não duplica os eventos que já estavam lá.</p>' +
     '<div class="row"><button class="btn pri" id="bIcs"' + (futuros.length ? '' : ' disabled') + '>Baixar ' + futuros.length + ' evento(s) de hoje em diante (.ics)</button>' +
     '<label class="chk"><input type="checkbox" id="cParte"' + (c.agendaParte ? ' checked' : '') + '> Incluir o nome da parte nos eventos</label></div>' +
-    '<p class="hint">Os eventos levam número do processo, descrição do prazo e data' + (c.agendaParte ? ' e o nome da parte' : '') + '. Ao enviar para o Google, esses dados passam a ficar também na sua conta Google.</p></div>' +
+    '<p class="hint">Os eventos levam número do processo, descrição do prazo e data (audiências: também hora, modalidade e link, com lembrete na véspera e 1 h antes)' + (c.agendaParte ? ' e o nome da parte' : '') + '. Ao enviar para o Google, esses dados passam a ficar também na sua conta Google.</p></div>' +
     '<div class="card"><h3>Processos parados</h3>' +
     '<div class="row" style="margin-top:0"><label class="chk">Sem movimentação há <input type="number" id="nParado" min="15" max="1000" value="' + c.diasParado + '" style="width:80px"> dias ou mais</label></div>' +
     (par.length ? '<div class="scroll"><table class="tbl"><thead><tr><th>Processo</th><th>Situação</th><th>Última movimentação</th><th></th></tr></thead><tbody>' + par.map((x) =>
@@ -599,7 +606,7 @@ function telaPainel() {
       '<td>' + (x.data ? dBR(x.data) + ' · ' + esc(x.oque) + '<div class="hint pz venc" style="margin:0">há ' + diasTxt(x.dias) + '</div>' : 'Sem registro') + '</td>' +
       '<td class="num"><button class="btn sm pri" data-pnabrir="' + esc(x.p.id) + '" data-pnaba="processo">Abrir</button></td></tr>').join('') + '</tbody></table></div>'
       : '<p class="vazio">Nenhum processo parado há ' + c.diasParado + ' dias ou mais.</p>') +
-    '<p class="hint">Conta como movimentação: intimação no DJEN, cálculo salvo, petição criada ou protocolada, pesquisa de bens, acordo e pagamento de acordo, mudança de situação e o cadastro. Encerrados ficam de fora. Na execução, processo parado pode levar à prescrição intercorrente (art. 921, §§ 1º a 4º, CPC).</p></div>';
+    '<p class="hint">Conta como movimentação: intimação no DJEN, cálculo salvo, petição criada ou protocolada, pesquisa de bens, acordo e pagamento de acordo, audiência designada ou realizada, mudança de situação e o cadastro. Encerrados ficam de fora. Na execução, processo parado pode levar à prescrição intercorrente (art. 921, §§ 1º a 4º, CPC).</p></div>';
   $('#bIrCarteira').onclick = () => { tela = 'carteira'; render(); window.scrollTo(0, 0); };
   $('#cParte').onchange = (e) => { c.agendaParte = e.target.checked; salvar(); telaPainel(); };
   $('#nParado').onchange = (e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) { c.diasParado = v; salvar(); telaPainel(); } };
@@ -704,7 +711,7 @@ function render() {
   const sec = secaoDe(aba); if (sec === 'calculo') ultAbaCalc = aba;
   const acAtraso = temAcordos() ? p.acordos.filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').reduce((s, a) => s + Acordos.resumo(a, hoje()).atrasadas.length, 0) : 0;
   const secoes = [['processo', 'Processo'], ['calculo', 'Cálculo'], ['peticoes', 'Petições (' + p.peticoes.length + ')'], ['intimacoes', 'Intimações (' + nInt + ')' + (nNovas ? '<span class="badge">' + nNovas + '</span>' : '')],
-    ['acordo', 'Acordo' + (p.acordos.length ? ' (' + p.acordos.length + ')' : '') + (acAtraso ? '<span class="badge" title="Parcela(s) em atraso">' + acAtraso + '</span>' : '')], ['bens', 'Bens (' + p.bens.length + ')']];
+    ['acordo', 'Acordo' + (p.acordos.length ? ' (' + p.acordos.length + ')' : '') + (acAtraso ? '<span class="badge" title="Parcela(s) em atraso">' + acAtraso + '</span>' : '')], ['bens', 'Bens (' + p.bens.length + ')'], ['audiencias', 'Audiências' + (p.audiencias.length ? ' (' + p.audiencias.length + ')' : '') + (audProxima(p) ? '<span class="badge" title="Audiência nos próximos 7 dias ou com resultado a registrar">!</span>' : '')]];
   const subs = [['criterio', '1. Critério'], ['parcelas', '2. Parcelas (' + p.parcelas.length + ')'], ['eventos', '3. Pagamentos e acréscimos'], ['calculo', '4. Resultado e memória']];
   $('#main').innerHTML =
     '<div class="titulo"><h2>' + esc(p.numero || 'Novo processo') + '</h2><button class="btn sm del noprint" id="bExcluir">Excluir processo</button></div>' +
@@ -712,7 +719,7 @@ function render() {
     '<div class="secoes noprint" role="tablist" aria-label="O que fazer neste processo">' + secoes.map(([k, t]) => '<button role="tab" data-sec="' + k + '" aria-selected="' + (sec === k) + '">' + t + '</button>').join('') + '</div>' +
     (sec === 'calculo' ? '<div class="tabs sub" role="tablist" aria-label="Etapas do cálculo">' + subs.map(([k, t]) => '<button role="tab" data-aba="' + k + '" aria-selected="' + (aba === k) + '">' + t + '</button>').join('') + '</div>' : '') +
     '<div id="painel"' + (sec === 'calculo' ? '' : ' style="padding-top:16px"') + '></div>';
-  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc, peticoes: telaPeticoes, acordo: telaAcordo, bens: telaBens})[aba](p);
+  ({processo: telaProcesso, criterio: telaCriterio, parcelas: telaParcelas, eventos: telaEventos, calculo: telaCalculo, intimacoes: telaIntimProc, peticoes: telaPeticoes, acordo: telaAcordo, bens: telaBens, audiencias: telaAudiencias})[aba](p);
   const ba = $('#bAtualizar');
   if (ba) ba.onclick = () => { aba = 'calculo'; render(); const d = $('#dCalc'); if (d && d.value !== hoje()) { d.value = hoje(); calcular(p); } window.scrollTo(0, 0); };
 }
@@ -1015,7 +1022,7 @@ function acordoCtx(p) { const a = temAcordos() ? acordoAtual(p) : null; return a
 function irPeticao(p, modeloId) { aba = 'peticoes'; petUi = {modo: 'escolher', sugestao: modeloId}; render(); window.scrollTo(0, 0); }
 function formNovoAcordo(p) {
   return '<div class="card"><h3>Registrar acordo</h3><div class="grid">' +
-    campo('Data do acordo', '<input type="date" id="naData" value="' + hoje() + '">') +
+    campo('Data do acordo', '<input type="date" id="naData" value="' + (acUi.data || hoje()) + '">') +
     campo('Valor total do acordo (R$)', '<input id="naTotal" inputmode="decimal" placeholder="Opcional">', 'Sem valor da parcela, divide o total (menos a entrada) pelo número de parcelas.') +
     campo('Multa por descumprimento (% sobre o saldo)', '<input id="naMulta" inputmode="decimal" placeholder="Ex.: 10">') +
     '</div><div class="grid" style="margin-top:12px">' +
@@ -1060,15 +1067,18 @@ function telaAcordo(p) {
     (p.acordos.length && !acUi.novo ? '<div class="row">' + (emCurso ? '' : '<button class="btn" id="bNovoAc">+ Novo acordo</button>') + '</div>' : '') +
     '<p class="hint">As parcelas em aberto aparecem no Painel, com vencimento. "Lançar pagamentos no cálculo" leva as parcelas pagas para Pagamentos (aba Cálculo), para abater do débito original se a execução for retomada. O saldo e a multa do acordo são nominais: se o acordo previr correção, faça pelo cálculo.</p>';
   const nv = $('#bNovoAc'); if (nv) nv.onclick = () => { acUi.novo = true; render(); };
-  const cc = $('#bCancAc'); if (cc) cc.onclick = () => { acUi.novo = false; render(); };
+  const cc = $('#bCancAc'); if (cc) cc.onclick = () => { acUi = {novo: false}; render(); };
   const ga = $('#bGerarAc');
   if (ga) ga.onclick = () => {
     const o = {entrada: parseBR($('#naEnt').value), dataEntrada: $('#naEntD').value, n: $('#naN').value, valor: parseBR($('#naV').value), primeira: $('#naPri').value, total: parseBR($('#naTotal').value)};
     const parc = Acordos.gerar(o);
     if (!parc.length || parc.some((x) => !(x.valor > 0))) { $('#naMsg').innerHTML = '<span class="pz venc">Informe o 1º vencimento e o valor da parcela (ou o valor total), ou a entrada com data.</span>'; return; }
-    p.acordos.push({id: uid(), data: $('#naData').value || hoje(), evento: '', situacao: 'cumprimento', multa: $('#naMulta').value.replace('.', ','), obs: '',
-      parcelas: parc.map((x) => ({id: uid(), venc: x.venc, valor: x.valor, pagoEm: '', valorPago: '', entrada: !!x.entrada}))});
-    acUi.novo = false; salvar(); render();
+    const novo = {id: uid(), data: $('#naData').value || hoje(), evento: '', situacao: 'cumprimento', multa: $('#naMulta').value.replace('.', ','), obs: '',
+      parcelas: parc.map((x) => ({id: uid(), venc: x.venc, valor: x.valor, pagoEm: '', valorPago: '', entrada: !!x.entrada}))};
+    const au = acUi.audId && p.audiencias.find((x) => x.id === acUi.audId);
+    if (au) { novo.audienciaId = au.id; novo.obs = 'Acordo celebrado na ' + Agenda.tituloAudiencia(au).toLowerCase() + ' de ' + dBR(au.data) + '.'; au.acordoId = novo.id; }
+    p.acordos.push(novo);
+    acUi = {novo: false}; salvar(); render();
   };
   document.querySelectorAll('#painel [data-acordo]').forEach((card) => {
     const a = p.acordos[+card.dataset.acordo];
@@ -1089,6 +1099,165 @@ function telaAcordo(p) {
       else if (d.acfase) { p.fase = FASE_ACORDO; p.faseEm = hoje(); salvar(); render(); }
       else if (d.acquit) { a.situacao = 'quitado'; salvar(); render(); }
       else if (d.acexc && confirm('Excluir este acordo e as parcelas dele? Os pagamentos já lançados no cálculo continuam lá.')) { p.acordos.splice(+card.dataset.acordo, 1); salvar(); render(); }
+    };
+  });
+}
+
+// ---------- audiências (09/12/2026) ----------
+const SIT_AUD = {designada: 'Designada', realizada: 'Realizada', 'nao-realizada': 'Não realizada', cancelada: 'Cancelada'};
+const RES_AUD = {'': '—', acordo: 'Acordo celebrado', 'sem-acordo': 'Sem acordo', ausencia: 'Parte contrária ausente', outro: 'Outro (ver observações)'};
+const CHECK_AUD = ['Conferir data, hora e link (ou sala) no eproc', 'Avisar o cliente ou o preposto da data, da hora e do link', 'Carta de preposição assinada',
+  'Cálculo atualizado para a data da audiência', 'Limites da proposta de acordo definidos com o cliente', 'Documentos à mão (contrato, demonstrativo do débito, procuração)'];
+let audUi = {redesignar: null, petAud: null, prep: {}}; // prep: preparação aberta/fechada por audiência
+const temAud = () => temAgenda() && typeof Agenda.tituloAudiencia === 'function';
+function novaAudiencia(o) {
+  return Object.assign({id: uid(), criada: hoje(), data: '', hora: '', tipo: 'conciliacao', descricao: '', modalidade: 'virtual', link: '', local: '', evento: '', participantes: '',
+    situacao: 'designada', resultado: '', ataEvento: '', obs: '', proposta: '', checklist: {}, historico: [], calculo: null, fonte: ''}, o || {});
+}
+// Aviso na aba: audiência designada nos próximos 7 dias ou que já passou sem resultado registrado.
+const audProxima = (p) => (p.audiencias || []).some((a) => (a.situacao || 'designada') === 'designada' && a.data && -diasDesde(a.data) <= 7);
+// Audiência usada nas petições: a escolhida no cartão (botões de petição), senão a próxima designada, senão a mais recente.
+function audienciaCtx(p) {
+  if (!temAud() || !(p.audiencias || []).length) return null;
+  const esc1 = audUi.petAud && p.audiencias.find((a) => a.id === audUi.petAud);
+  if (esc1) return esc1;
+  const d = Agenda.designadas(p);
+  return d.find((a) => a.data >= hoje()) || d[d.length - 1] || [...p.audiencias].sort((x, y) => (y.data || '').localeCompare(x.data || ''))[0];
+}
+// Sugestão lida da intimação do DJEN (designação, redesignação ou cancelamento).
+const audLeitor = () => temAud() && typeof Djen !== 'undefined' && typeof Djen.audiencia === 'function';
+function audAlvo(p, s) {
+  const des = p ? p.audiencias.filter((a) => (a.situacao || 'designada') === 'designada') : [];
+  return des.find((a) => a.tipo === s.tipo) || (des.length === 1 ? des[0] : null);
+}
+function audSugHtml(it) {
+  if (it.audTratada || !audLeitor()) return '';
+  const s = Djen.audiencia(it); if (!s) return '';
+  const p = db.processos.find((x) => soDig(x.numero) === it.processo), id = esc(it.id);
+  if (p && s.data && p.audiencias.some((a) => a.data === s.data && (!s.hora || a.hora === s.hora))) return ''; // já registrada
+  const alvo = p && audAlvo(p, s);
+  if (s.cancelada) {
+    if (!alvo) return '';
+    return '<div class="sug"><b>Audiência cancelada?</b> A intimação fala em cancelamento. Registrada: ' + esc(Agenda.tituloAudiencia(alvo)) + ' de ' + dBR(alvo.data) + (alvo.hora ? ' às ' + esc(alvo.hora) : '') +
+      '<div class="row" style="margin-top:6px"><button class="btn sm pri" data-audcanc="' + id + '">Marcar como cancelada</button><button class="btn sm" data-audign="' + id + '">Ignorar</button></div></div>';
+  }
+  if (!s.data || s.data < hoje()) return '';
+  return '<div class="sug"><b>' + (alvo ? 'Audiência redesignada:' : 'Audiência designada:') + '</b> ' + esc(Agenda.tituloAudiencia(s)) + (s.link ? ' · <span class="pz ok">link encontrado</span>' : '') +
+    (alvo ? ' <span class="hint">(substitui ' + dBR(alvo.data) + (alvo.hora ? ' às ' + esc(alvo.hora) : '') + ')</span>' : '') +
+    '<div class="hint" style="margin-top:4px">' + esc(s.trecho.slice(0, 240)) + (s.trecho.length > 240 ? '…' : '') + '</div>' +
+    (p ? '<div class="row" style="margin-top:6px"><label class="f" style="flex-direction:row;align-items:center;gap:8px">Data <input type="date" data-auddata="' + id + '" value="' + esc(s.data) + '" style="width:170px"></label>' +
+      '<label class="f" style="flex-direction:row;align-items:center;gap:8px">Hora <input type="time" data-audhora="' + id + '" value="' + esc(s.hora) + '" style="width:120px"></label>' +
+      '<button class="btn sm pri" data-audapl="' + id + '">' + (alvo ? 'Atualizar a audiência' : 'Registrar a audiência') + '</button><button class="btn sm" data-audign="' + id + '">Ignorar</button></div>' +
+      (s.hora ? '' : '<div class="hint">A hora não foi encontrada no texto: confira e preencha.</div>')
+      : '<div class="hint">Cadastre o processo para registrar a audiência.</div>') + '</div>';
+}
+function aplicarAudDjen(it, p, data, hora) {
+  const s = Djen.audiencia(it), alvo = audAlvo(p, s);
+  const dados = {tipo: s.tipo, fonte: 'Intimação do DJEN de ' + dBR(it.data)};
+  if (s.modalidade) dados.modalidade = s.modalidade;
+  if (s.link) dados.link = s.link;
+  if (s.local) dados.local = s.local;
+  if (alvo) {
+    alvo.historico.push({data: alvo.data, hora: alvo.hora, em: hoje(), motivo: 'redesignada (intimação de ' + dBR(it.data) + ')'});
+    Object.assign(alvo, dados, {data, hora, calculo: null});
+  } else p.audiencias.push(novaAudiencia(Object.assign(dados, {data, hora})));
+}
+function cartaoAudiencia(p, a, i) {
+  const sit = a.situacao || 'designada', d = a.data ? -diasDesde(a.data) : null;
+  const passou = sit === 'designada' && d !== null && d < 0;
+  const quando = d === null ? 'sem data' : d === 0 ? 'hoje' : d === 1 ? 'amanhã' : d > 0 ? 'em ' + diasTxt(d) : 'há ' + diasTxt(-d);
+  const corSit = sit !== 'designada' ? '' : passou ? 'venc' : d !== null && d <= 7 ? 'prox' : 'ok';
+  const sel = (k, opts, v) => '<select data-ak="' + k + '">' + Object.entries(opts).map(([x, t]) => '<option value="' + x + '"' + (v === x ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+  const inp = (k, extra) => '<input data-ak="' + k + '" value="' + esc(a[k] || '') + '"' + (extra || '') + '>';
+  const ev = Agenda.eventos([{...p, prazo: {}, acordos: [], audiencias: [a]}])[0];
+  const feitos = CHECK_AUD.filter((t, k) => a.checklist[k]).length;
+  const acordoLig = a.acordoId && p.acordos.some((x) => x.id === a.acordoId);
+  return '<div class="card aud' + (sit !== 'designada' ? ' encerrada' : passou ? ' passou' : '') + '" data-aud="' + i + '">' +
+    '<div class="aud-cab"><h3>' + esc(Agenda.tituloAudiencia(a)) + '</h3><span><b>' + (a.data ? dBR(a.data) : 'Sem data') + (a.hora ? ' às ' + esc(a.hora) : '') + '</b> · ' + quando +
+    ' · <span class="pz ' + corSit + '">' + esc(SIT_AUD[sit] || sit) + '</span></span></div>' +
+    (passou ? '<div class="aviso" style="margin-top:8px">A audiência já passou. Atualize a situação e registre o resultado.</div>' : '') +
+    (a.fonte ? '<p class="hint" style="margin:4px 0 0">Origem: ' + esc(a.fonte) + '</p>' : '') +
+    '<div class="grid" style="margin-top:10px">' +
+    campo('Data', '<input type="date" data-ak="data" value="' + esc(a.data) + '">') + campo('Hora', '<input type="time" data-ak="hora" value="' + esc(a.hora) + '">') +
+    campo('Tipo', sel('tipo', Agenda.TIPOS_AUD, a.tipo)) + (a.tipo === 'outra' ? campo('Qual audiência', inp('descricao', ' placeholder="Ex.: justificação"')) : '') +
+    campo('Modalidade', sel('modalidade', Agenda.MODALIDADES_AUD, a.modalidade)) +
+    (a.modalidade !== 'presencial' ? campo('Link da videoconferência', inp('link', ' type="url" placeholder="https://…"')) : '') +
+    (a.modalidade !== 'virtual' ? campo('Local / sala', inp('local', ' placeholder="Ex.: CEJUSC, sala 2"')) : '') +
+    campo('Evento que designou', inp('evento', ' placeholder="Ex.: evento 45"')) +
+    campo('Quem participa', inp('participantes', ' placeholder="Advogado(a), preposto, cliente"')) +
+    campo('Situação', sel('situacao', SIT_AUD, sit)) + '</div>' +
+    '<div class="row">' + (a.link ? '<a class="btn pri" target="_blank" rel="noopener noreferrer" href="' + esc(a.link) + '">Entrar na audiência</a>' : '') +
+    (ev ? '<a class="btn" target="_blank" rel="noopener" title="Abre o Google Agenda com o evento preenchido (com hora e link); confira e salve" href="' + esc(Agenda.linkGoogle(ev, {comParte: cfg().agendaParte})) + '">+ Google Agenda</a>' +
+      '<button class="btn" data-audics>Baixar evento (.ics)</button>' : '') +
+    (sit === 'designada' ? '<button class="btn" data-audredes>Redesignar</button>' : '') + '<button class="btn del" data-audexc>Excluir</button></div>' +
+    (audUi.redesignar === a.id ? '<div class="sug"><b>Nova data da audiência</b><div class="row" style="margin-top:6px"><input type="date" id="rdData" style="width:170px"><input type="time" id="rdHora" style="width:120px">' +
+      '<input id="rdMotivo" placeholder="Motivo ou evento (opcional)" style="flex:1;min-width:180px"><button class="btn sm pri" data-audredok>Confirmar</button><button class="btn sm" data-audredcanc>Cancelar</button></div>' +
+      '<div class="hint">A data anterior fica guardada no histórico desta audiência.</div></div>' : '') +
+    (a.historico.length ? '<p class="hint">Datas anteriores: ' + a.historico.map((h) => dBR(h.data) + (h.hora ? ' às ' + esc(h.hora) : '') + (h.motivo ? ' (' + esc(h.motivo) + ')' : '') + ', alterada em ' + dBR(h.em)).join('; ') + '.</p>' : '') +
+    (sit === 'designada' ? '<details data-audprep' + ((a.id in audUi.prep ? audUi.prep[a.id] : d !== null && d <= 7) ? ' open' : '') + '><summary><b>Preparação</b> (<span data-audfeitos>' + feitos + '</span>/' + CHECK_AUD.length + ')</summary>' +
+      '<div class="chk-l">' + CHECK_AUD.map((t, k) => '<label class="chk"><input type="checkbox" data-audchk="' + k + '"' + (a.checklist[k] ? ' checked' : '') + '> ' + esc(t) + '</label>').join('') + '</div>' +
+      campo('Proposta de acordo: limites e condições', '<textarea data-ak="proposta" rows="2" placeholder="Ex.: até 20% de desconto à vista; ou entrada e 10 parcelas">' + esc(a.proposta) + '</textarea>') +
+      '<div class="row"><button class="btn" data-audcalc>Calcular o débito para a data da audiência</button>' +
+      (a.calculo ? '<span>Débito em ' + dBR(a.calculo.data) + ': <b>' + brl(a.calculo.total) + '</b> <span class="hint">(calculado em ' + dBR(a.calculo.em) + ' com os índices disponíveis; não vai para o histórico)</span></span>' : '') + '</div>' +
+      '<div class="row"><span class="hint" style="margin:0">Petições:</span><button class="btn sm" data-audpet="pad-carta-preposicao">Carta de preposição</button>' +
+      '<button class="btn sm" data-audpet="pad-audiencia-videoconferencia">Participação por videoconferência</button><button class="btn sm" data-audpet="pad-audiencia-redesignacao">Pedido de redesignação</button></div></details>' : '') +
+    (sit !== 'designada' || passou ? '<h4 style="margin:14px 0 6px">Resultado</h4><div class="grid">' + campo('Resultado', sel('resultado', RES_AUD, a.resultado || '')) + campo('Evento da ata', inp('ataEvento', ' placeholder="Ex.: evento 52"')) + '</div>' +
+      campo('Observações', '<textarea data-ak="obs" rows="2">' + esc(a.obs) + '</textarea>') +
+      (a.resultado === 'acordo' ? '<div class="row">' + (acordoLig ? '<button class="btn" data-audveracordo>Ver o acordo</button>' : '<button class="btn pri" data-audacordo>Registrar o acordo</button><span class="hint" style="margin:0">Abre a aba Acordo com a data da audiência.</span>') + '</div>' : '') : '') +
+    '</div>';
+}
+function telaAudiencias(p) {
+  if (!temAud()) { $('#painel').innerHTML = '<div class="aviso">O módulo de audiências não carregou. Recarregue a página com Ctrl+F5.</div>'; return; }
+  const ordem = p.audiencias.map((a, i) => [a, i]).sort(([x], [y]) => {
+    const fx = (x.situacao || 'designada') === 'designada' ? 0 : 1, fy = (y.situacao || 'designada') === 'designada' ? 0 : 1;
+    if (fx !== fy) return fx - fy;
+    const k = (a) => (a.data || '9999') + (a.hora || '');
+    return fx === 0 ? k(x).localeCompare(k(y)) : k(y).localeCompare(k(x));
+  });
+  const sugs = audLeitor() ? intimDe(p).map(audSugHtml).filter(Boolean) : [];
+  $('#painel').innerHTML = (sugs.length ? '<div class="card"><h3>Encontrado nas intimações</h3>' + sugs.join('') + '</div>' : '') +
+    ordem.map(([a, i]) => cartaoAudiencia(p, a, i)).join('') +
+    (p.audiencias.length ? '' : '<div class="card"><p class="vazio" style="margin:0">Nenhuma audiência registrada neste processo.</p></div>') +
+    '<div class="row"><button class="btn' + (p.audiencias.length ? '' : ' pri') + '" id="bNovaAud">+ Nova audiência</button></div>' +
+    '<p class="hint">As audiências designadas aparecem no Painel, com hora, e vão para o Google Agenda com o link e lembretes. Quando uma intimação do DJEN falar em audiência, a data, a hora e o link aparecem como sugestão aqui e na intimação: confira e registre.</p>';
+  $('#bNovaAud').onclick = () => { p.audiencias.push(novaAudiencia()); salvar(); render(); const c = document.querySelectorAll('#painel .aud [data-ak="data"]'); const ult = [...c].find((x) => !x.value); if (ult) ult.focus(); };
+  const SEM_RENDER = ['descricao', 'local', 'evento', 'participantes', 'obs', 'proposta', 'ataEvento'];
+  document.querySelectorAll('#painel [data-aud]').forEach((card) => {
+    const a = p.audiencias[+card.dataset.aud];
+    card.querySelectorAll('[data-ak]').forEach((el) => el.onchange = () => {
+      const k = el.dataset.ak; a[k] = el.value.trim ? (k === 'obs' || k === 'proposta' ? el.value : el.value.trim()) : el.value;
+      if (k === 'data' || k === 'hora') a.calculo = null;
+      salvar(); if (!SEM_RENDER.includes(k)) render();
+    });
+    const prep = card.querySelector('[data-audprep]'); if (prep) prep.ontoggle = () => { audUi.prep[a.id] = prep.open; };
+    card.querySelectorAll('[data-audchk]').forEach((el) => el.onchange = () => {
+      a.checklist[el.dataset.audchk] = el.checked; salvar();
+      const f = card.querySelector('[data-audfeitos]'); if (f) f.textContent = CHECK_AUD.filter((t, k) => a.checklist[k]).length;
+    });
+    card.onclick = (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      const d = t.dataset;
+      if ('audexc' in d) { if (confirm('Excluir esta audiência?')) { p.audiencias.splice(+card.dataset.aud, 1); salvar(); render(); } }
+      else if ('audredes' in d) { audUi.redesignar = a.id; render(); const f = $('#rdData'); if (f) f.focus(); }
+      else if ('audredcanc' in d) { audUi.redesignar = null; render(); }
+      else if ('audredok' in d) {
+        const nd = $('#rdData').value; if (!nd) { $('#rdData').focus(); return; }
+        a.historico.push({data: a.data, hora: a.hora, em: hoje(), motivo: $('#rdMotivo').value.trim()});
+        a.data = nd; a.hora = $('#rdHora').value; a.calculo = null; audUi.redesignar = null; salvar(); render();
+      }
+      else if ('audics' in d) {
+        const ev = Agenda.eventos([{...p, prazo: {}, acordos: [], audiencias: [a]}])[0];
+        if (ev) baixar(new Blob([Agenda.ics([ev], {comParte: cfg().agendaParte})], {type: 'text/calendar;charset=utf-8'}), 'nexo-audiencia-' + a.data + '.ics');
+      }
+      else if ('audcalc' in d) {
+        if (!a.data) { alert('Informe a data da audiência.'); return; }
+        const erros = validar(p); if (erros.length) { alert('Para calcular, complete na aba Cálculo:\n- ' + erros.join('\n- ')); return; }
+        const r = Calc.calcular(critParaCalc(p), a.data, indices);
+        a.calculo = {data: a.data, total: r.totais.total, em: hoje()}; a.checklist[3] = true; salvar(); render();
+      }
+      else if (d.audpet) { audUi.petAud = a.id; irPeticao(p, d.audpet); }
+      else if ('audacordo' in d) { acUi = {novo: true, data: a.data, audId: a.id}; aba = 'acordo'; render(); window.scrollTo(0, 0); }
+      else if ('audveracordo' in d) { aba = 'acordo'; render(); window.scrollTo(0, 0); }
     };
   });
 }
@@ -1433,6 +1602,7 @@ function sugestoesHtml(it) {
         '<button class="btn sm pri" data-pzapl="' + esc(it.id) + '">Aplicar prazo</button><button class="btn sm" data-pzign="' + esc(it.id) + '">Ignorar</button></div>'
         : '<div class="hint">Cadastre o processo para aplicar o prazo.</div>') + '</div>';
   }
+  h += audSugHtml(it);
   const sit = it.sitTratada ? null : Djen.situacao(it);
   if (sit && p && p.fase !== sit) {
     h += '<div class="sug"><b>Situação sugerida:</b> ' + esc(sit) + ' <span class="hint">(atual: ' + esc(p.fase || '—') + ')</span>' +
@@ -1556,6 +1726,7 @@ function sugerirModelo(texto) {
   if (/dados banc[áa]rios|alvar[áa]|transfer[êe]ncia d[oe] valor/.test(t)) return 'pad-dados-bancarios-alvara';
   if (/(sisbajud|bloqueio)/.test(t) && /(infrut|negativ|insuficien|sem [êe]xito|n[ãa]o h[áa] saldo|inexit)/.test(t)) return 'pad-renajud';
   if (/c[áa]lculo atualizado|d[ée]bito atualizado|planilha atualizada/.test(t)) return 'pad-juntada-calculo';
+  if (/audi[êe]ncia/.test(t)) return 'pad-carta-preposicao';
   if (/acordo/.test(t)) return 'pad-acordo';
   if (/tr[âa]nsito em julgado/.test(t)) return 'pad-cumprimento-sentenca';
   return '';
@@ -1860,7 +2031,7 @@ function escolherModelo(p) {
     const m = modeloPor(u.dataset.usarmod); if (!m) return;
     const sig = Peticoes.signatarios(db.perfil).map((a) => a.id);
     const cid = petUi.calculoId || (p.historico.length ? p.historico[p.historico.length - 1].id : 'nenhum');
-    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig, calculo: calcPorId(p, cid), acordo: acordoCtx(p)});
+    const vals = Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: sig, calculo: calcPorId(p, cid), acordo: acordoCtx(p), audiencia: audienciaCtx(p)});
     const pt = {id: uid(), modeloId: m.id, titulo: m.titulo, html: Peticoes.preencher(m.html, vals), criada: hoje(), atualizada: new Date().toISOString(), status: 'rascunho', protocoladaEm: '', signatarios: sig, calculoId: cid};
     p.peticoes.push(pt); salvar(true); petUi = {modo: 'editar', id: pt.id}; render(); window.scrollTo(0, 0);
   };
@@ -1897,7 +2068,7 @@ async function editarPeticao(p, pt) {
   $('#petFolha').innerHTML = folhaHtml(tb, 'petCorpo', true);
   const corpo = $('#petCorpo'); corpo.innerHTML = pt.html;
   let tGrav = null;
-  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios, calculo: calcPorId(p, pt.calculoId), acordo: acordoCtx(p)});
+  const vals = () => Peticoes.valores({p, perfil: db.perfil, hoje: hoje(), signatarios: pt.signatarios, calculo: calcPorId(p, pt.calculoId), acordo: acordoCtx(p), audiencia: audienciaCtx(p)});
   const pend = () => {
     const faltas = [...corpo.querySelectorAll('.falta[data-campo]')], amarelos = [...corpo.querySelectorAll('.preencher')];
     const porCampo = new Map(); faltas.forEach((f) => porCampo.set(f.dataset.campo, f));
@@ -2170,6 +2341,23 @@ $('#main').addEventListener('click', (e) => {
   const sa = e.target.closest('[data-sitapl]');
   if (sa) { const it = itemPor(sa.dataset.sitapl), p = procDe(it); if (it && p) { p.fase = Djen.situacao(it); p.faseEm = hoje(); it.sitTratada = true; salvar(true); render(); } return; }
   const si = e.target.closest('[data-sitign]'); if (si) { const it = itemPor(si.dataset.sitign); if (it) { it.sitTratada = true; salvar(); render(); } return; }
+  const aa = e.target.closest('[data-audapl]');
+  if (aa) {
+    const it = itemPor(aa.dataset.audapl), p = procDe(it), q = (a) => document.querySelector('[' + a + '="' + CSS.escape(aa.dataset.audapl) + '"]');
+    if (!it || !p) return;
+    const dt = q('data-auddata'), hr = q('data-audhora');
+    if (!dt.value) { dt.focus(); return; }
+    if (!hr.value && !confirm('Registrar a audiência sem a hora? Você pode preencher depois na aba Audiências.')) { hr.focus(); return; }
+    aplicarAudDjen(it, p, dt.value, hr.value);
+    it.audTratada = true; it.lida = true; salvar(true); render(); return;
+  }
+  const ac = e.target.closest('[data-audcanc]');
+  if (ac) {
+    const it = itemPor(ac.dataset.audcanc), p = procDe(it), alvo = it && p && audAlvo(p, Djen.audiencia(it));
+    if (alvo) { alvo.situacao = 'cancelada'; alvo.obs = (alvo.obs ? alvo.obs + '\n' : '') + 'Cancelada (intimação do DJEN de ' + dBR(it.data) + ').'; }
+    if (it) { it.audTratada = true; it.lida = true; salvar(true); render(); } return;
+  }
+  const ai = e.target.closest('[data-audign]'); if (ai) { const it = itemPor(ai.dataset.audign); if (it) { it.audTratada = true; salvar(); render(); } return; }
   if (e.target.id === 'bExcluir' && confirm('Excluir este processo? Não há como desfazer (a não ser por um backup).')) {
     db.processos = db.processos.filter((p) => p.id !== atual); atual = null; salvar(); render(); checarBackup();
   }

@@ -108,3 +108,29 @@ ok('acordo: pagamentos para o cálculo sem duplicar', () => {
   assert.deepStrictEqual(n1.map((x) => [x.data, x.valor, x.descricao]), [['2026-10-09', 300, 'Acordo — parcela 1/3'], ['2026-11-12', 280, 'Acordo — parcela 2/3']]);
   assert.strictEqual(C.pagamentosNovos(a, [{acordoParcela: 'x1'}]).length, 1);
 });
+
+ok('audiências: eventos com hora, Google com fuso e .ics com lembretes', () => {
+  const p = {id: 'p9', numero: '0000009-99.2026.8.24.0009', passivo: 'Fulano Fictício', prazo: {}, acordos: [], audiencias: [
+    {id: 'a1', data: '2027-02-10', hora: '14:30', tipo: 'conciliacao', modalidade: 'virtual', link: 'https://teams.example/abc', situacao: 'designada'},
+    {id: 'a2', data: '2027-01-05', hora: '', tipo: 'instrucao', modalidade: 'presencial', local: 'Sala 2', situacao: 'designada'},
+    {id: 'a3', data: '2026-11-01', hora: '10:00', tipo: 'conciliacao', situacao: 'realizada', criada: '2026-10-01'},
+    {id: 'a4', data: '2027-03-01', hora: '09:00', tipo: 'outra', situacao: 'cancelada'}]};
+  const evs = A.eventos([p]);
+  assert.deepStrictEqual(evs.map((e) => [e.tipo, e.audId, e.data, e.hora]), [['audiencia', 'a2', '2027-01-05', ''], ['audiencia', 'a1', '2027-02-10', '14:30']]);
+  assert.strictEqual(evs[1].titulo, 'Audiência de conciliação/mediação (virtual)');
+  const g = A.linkGoogle(evs[1], {});
+  assert.ok(g.includes('dates=20270210T143000/20270210T153000&ctz=America/Sao_Paulo'), g);
+  assert.ok(g.includes('location=' + encodeURIComponent('https://teams.example/abc')));
+  assert.ok(decodeURIComponent(g).includes('Horário: 14:30'));
+  assert.ok(A.linkGoogle(evs[0], {}).includes('dates=20270105/20270106')); // sem hora: dia inteiro
+  const ics = A.ics(evs, {agora: '2026-12-09T12:00:00Z'});
+  assert.ok(ics.includes('UID:nexo-audiencia-a1@nexo'));
+  assert.ok(ics.includes('DTSTART:20270210T173000Z') && ics.includes('DTEND:20270210T183000Z')); // 14:30 em Brasília = 17:30 UTC
+  assert.ok(ics.includes('TRIGGER:-P1D') && ics.includes('TRIGGER:-PT1H'));
+  assert.ok(ics.includes('DTSTART;VALUE=DATE:20270105'));
+  assert.ok(!ics.includes('Fulano')); // sem o nome da parte por padrão
+  // movimentação: designação e audiência realizada contam
+  assert.deepStrictEqual(A.ultimaMov(p, []), {data: '2026-11-01', oque: 'Audiência realizada'});
+  const g2 = A.grupos(evs, '2027-01-06', 7);
+  assert.strictEqual(g2.vencidos[0].audId, 'a2'); // passou sem resultado
+});

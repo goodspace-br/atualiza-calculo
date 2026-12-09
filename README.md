@@ -40,6 +40,7 @@ Dentro de cada processo, a aba **Petições** cria petições a partir de modelo
 - **Acordo** (dentro do processo): parcelas, pagamentos, atraso, saldo com multa em caso de descumprimento, lançamento dos pagamentos no cálculo e petições de homologação e de descumprimento.
 - **Carteira**: recalcula todos os processos para hoje (sem salvar, até você pedir) e baixa uma planilha para o Excel.
 - **Bens** (dentro do processo): registro das pesquisas por sistema (SISBAJUD, RENAJUD, INFOJUD, CNIB…), com o resultado e a petição sugerida.
+- **Audiências** (dentro do processo): data, hora, tipo, modalidade e link; leitura da intimação do DJEN que designa ou redesigna; Painel e Google Agenda com hora e lembretes; preparação com cálculo para a data; resultado e registro do acordo; carta de preposição e outros modelos.
 
 ## Índices
 

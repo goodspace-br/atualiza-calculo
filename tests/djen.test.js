@@ -118,6 +118,20 @@ ok('dados de cadastro', () => {
 // ---------- busca (fetch simulado) ----------
 const resp = (status, corpo, headers) => ({status, ok: status >= 200 && status < 300, json: async () => corpo, headers: {get: (k) => (headers || {})[k]}});
 
+ok('audiência: designação, redesignação, cancelamento e datas passadas', () => {
+  const a1 = Djen.audiencia({data: '2026-12-02', texto: Djen.textoPlano('Designo audiência de conciliação para o dia 10/02/2027, às 14h30min, a ser realizada por videoconferência pelo <a href="https://teams.microsoft.com/l/meetup-join/abc">link</a>. Intimem-se.')});
+  assert.deepStrictEqual([a1.data, a1.hora, a1.tipo, a1.modalidade, a1.link, a1.redesignada, a1.cancelada],
+    ['2027-02-10', '14:30', 'conciliacao', 'virtual', 'https://teams.microsoft.com/l/meetup-join/abc', false, false]);
+  const a2 = Djen.audiencia({data: '2026-12-02', texto: 'Fica redesignada a audiência de instrução e julgamento para o dia 3 de março de 2027, às 9 horas, na Sala 2 do Fórum.'});
+  assert.deepStrictEqual([a2.data, a2.hora, a2.tipo, a2.modalidade, a2.local, a2.redesignada], ['2027-03-03', '09:00', 'instrucao', 'presencial', 'Sala 2 do Fórum', true]);
+  const a3 = Djen.audiencia({data: '2026-12-02', texto: 'AUDIÊNCIA DESIGNADA Data: 15/01/2027 Hora: 13:45 Tipo: Conciliação Local: CEJUSC'});
+  assert.deepStrictEqual([a3.data, a3.hora, a3.tipo, a3.local], ['2027-01-15', '13:45', 'conciliacao', 'CEJUSC']);
+  const a4 = Djen.audiencia({data: '2026-12-02', texto: 'Cancelo a audiência anteriormente designada. Intimem-se.'});
+  assert.strictEqual(a4.cancelada, true);
+  assert.strictEqual(Djen.audiencia({data: '2026-12-02', texto: 'Na audiência realizada em 10/11/2026 as partes não fizeram acordo.'}), null);
+  assert.strictEqual(Djen.audiencia({data: '2026-12-02', texto: 'Intime-se a parte para pagar em 15 dias.'}), null);
+});
+
 (async () => {
   // paginação: 150 itens em 2 páginas
   const todos = Array.from({length: 150}, (_, i) => bruto(i + 1, '2026-12-01', 'P'));

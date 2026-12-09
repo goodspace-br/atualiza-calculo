@@ -64,7 +64,9 @@ t('modelos padrão bem formados', () => {
   for (const m of M.MODELOS) {
     assert.ok(m.id.startsWith('pad-') && !ids.has(m.id), m.id); ids.add(m.id);
     for (const [, k] of m.html.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)) assert.ok(P.CAMPO[k], m.id + ': campo desconhecido ' + k);
-    assert.ok(m.html.includes('{{assinatura}}'), m.id + ' sem assinatura');
+    // a carta de preposição é assinada pelo representante legal do cliente, não pelo advogado
+    if (m.id === 'pad-carta-preposicao') assert.ok(m.html.includes('representante legal') && !m.html.includes('{{assinatura}}'), m.id);
+    else assert.ok(m.html.includes('{{assinatura}}'), m.id + ' sem assinatura');
   }
 });
 
@@ -87,6 +89,18 @@ t('campos do acordo e modelos novos', () => {
   assert.ok(sem.acordo_valor_total.falta && sem.acordo_parcelas_atrasadas.falta);
   const ids = M.MODELOS.map((m) => m.id);
   ['pad-sisbajud', 'pad-descumprimento-acordo', 'pad-acordo'].forEach((id) => assert.ok(ids.includes(id), id));
+});
+
+t('campos da audiência', () => {
+  const v = P.valores({p: {numero: '1'}, perfil: {}, hoje: '2026-12-09', audiencia: {data: '2027-02-10', hora: '14:30', tipo: 'conciliacao', link: 'https://teams.example/abc'}});
+  assert.strictEqual(v.audiencia_tipo.v, 'audiência de conciliação');
+  assert.strictEqual(v.audiencia_data.v, '10/02/2027');
+  assert.strictEqual(v.audiencia_hora.v, '14h30');
+  assert.strictEqual(v.audiencia_link.v, 'https://teams.example/abc');
+  const sem = P.valores({p: {}, perfil: {}, hoje: '2026-12-09'});
+  assert.ok(sem.audiencia_data.falta && sem.audiencia_hora.falta);
+  const M = require('../modelos.js');
+  ['pad-carta-preposicao', 'pad-audiencia-videoconferencia', 'pad-audiencia-redesignacao'].forEach((id) => assert.ok(M.MODELOS.find((m) => m.id === id && m.categoria === 'Audiência'), id));
 });
 
 t('zip e unzip (ida e volta, com deflate)', async () => {

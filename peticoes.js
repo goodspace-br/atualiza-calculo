@@ -81,6 +81,10 @@
     {k: 'acordo_saldo', r: 'Acordo: saldo em aberto (R$ e extenso)', g: 'Acordo', onde: 'Acordo → parcelas'},
     {k: 'acordo_valor_descumprimento', r: 'Acordo: saldo + multa (R$ e extenso)', g: 'Acordo', onde: 'Acordo → parcelas e multa'},
     {k: 'acordo_parcelas_atrasadas', r: 'Acordo: quadro das parcelas não pagas', g: 'Acordo', bloco: true, onde: 'Acordo → parcelas (vencidas sem pagamento)'},
+    {k: 'audiencia_tipo', r: 'Audiência: tipo ("audiência de conciliação"…)', g: 'Audiência', onde: 'Audiências → Tipo'},
+    {k: 'audiencia_data', r: 'Audiência: data', g: 'Audiência', onde: 'Audiências → Data'},
+    {k: 'audiencia_hora', r: 'Audiência: horário (14h00)', g: 'Audiência', onde: 'Audiências → Hora'},
+    {k: 'audiencia_link', r: 'Audiência: link da videoconferência', g: 'Audiência', onde: 'Audiências → Link'},
     {k: 'dados_bancarios', r: 'Dados bancários do cliente', g: 'Partes', bloco: true, onde: 'Meus dados → Clientes'},
     {k: 'por_procurador', r: '"por meio de sua advogada que esta subscreve"', g: 'Advogado', onde: 'Meus dados → Advogados'},
     {k: 'local_data', r: 'Cidade e data de hoje', g: 'Advogado', onde: 'Meus dados → Cidade'},
@@ -92,6 +96,7 @@
   // forma contraída com "de" (em nome da parte executada / do executado…)
   const CONTRAI_DE = {'a ': 'da ', 'o ': 'do ', 'os ': 'dos ', 'as ': 'das '};
   const daParte = (t) => t.replace(/^(as |os |a |o )/, (m) => CONTRAI_DE[m]);
+  const TIPO_AUDIENCIA = {conciliacao: 'audiência de conciliação', instrucao: 'audiência de instrução e julgamento', saneamento: 'audiência de saneamento'};
   const ORIGEM_ACAO = {cumprimento: 'cumprimento de sentença', execucao: 'execução de título extrajudicial', outra: 'ação'};
 
   function clienteDe(p, perfil) {
@@ -173,6 +178,12 @@
     pos('acordo_saldo', ar ? esc(moedaExtenso(ar.saldo)) : '');
     pos('acordo_valor_descumprimento', ar ? esc(moedaExtenso(ar.totalDescumprimento)) : '');
     pos('acordo_parcelas_atrasadas', ar && ar.atrasadas.length ? quadroParc(ar.atrasadas, ar.atrasadas.reduce((s, x) => s + (Number(x.valor) || 0), 0)) : '');
+    // audiência (ctx.audiencia = a próxima designada, ou a mais recente)
+    const au = ctx.audiencia;
+    txt('audiencia_tipo', au ? TIPO_AUDIENCIA[au.tipo] || 'audiência' : '');
+    txt('audiencia_data', au && au.data ? dBR(au.data) : '');
+    txt('audiencia_hora', au && /^\d{2}:\d{2}$/.test(au.hora || '') ? au.hora.replace(':', 'h') : '');
+    txt('audiencia_link', au ? String(au.link || '').trim() : '');
     pos('dados_bancarios', cli && cli.banco ? linhasHtml(cli.banco, 'c') : '');
     pos('por_procurador', advs.length ? esc(porProcurador(advs)) : '');
     pos('local_data', perfil.cidade && hoje ? esc(String(perfil.cidade).trim() + ', ' + dataExtenso(hoje) + '.') : '');

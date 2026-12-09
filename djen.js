@@ -26,6 +26,8 @@
   function textoPlano(html) {
     let s = String(html || '')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      // link com texto diferente do endereço (ex.: link da videoconferência): mantém o endereço no texto
+      .replace(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (m, u, t) => (t.includes(u) ? t : t + ' (' + u + ') '))
       .replace(/[\w.#\-, ]+\{[^{}]*:[^{}]*\}/g, ' ') // CSS solto no texto (ex.: "body{ padding: … }")
       .replace(/<\s*br\s*\/?>/gi, '\n')
       .replace(/<\/\s*(p|div|li|tr|h\d)\s*>/gi, '\n')
@@ -182,6 +184,58 @@
     return null;
   }
 
+  /** Audiência mencionada na intimação (designação, redesignação ou cancelamento), ou null.
+      {data, hora 'HH:MM'|'', tipo 'conciliacao'|'instrucao'|'saneamento'|'outra', modalidade 'virtual'|'presencial'|'hibrida'|'',
+       link, local, redesignada, cancelada, trecho}. Só aceita data igual ou posterior à disponibilização
+      (evita "audiência realizada em …"). Sempre sugestão: o usuário confere e aplica. */
+  const MESES = {janeiro: 1, fevereiro: 2, 'março': 3, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12};
+  const RE_DATA_AUD = /\b(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})\b|\b(\d{1,2})(?:º|°|o)?\s+de\s+(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})\b/gi;
+  const RE_HORA_AUD = /(?:(?:^|[\s,;(])[àa]s|\bhor[áa]rio(?:\s+de)?|\bhora\s*:)\s*(\d{1,2})\s*(?:h(?:oras?)?|:)\s*(\d{2})?/i;
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function datasEm(trecho) {
+    const out = []; let m; RE_DATA_AUD.lastIndex = 0;
+    while ((m = RE_DATA_AUD.exec(trecho))) {
+      const d = Number(m[1] || m[4]), mes = m[2] ? Number(m[2]) : MESES[semAcento(m[5]).toLowerCase()] || MESES[m[5].toLowerCase()], a = Number(m[3] || m[6]);
+      if (d >= 1 && d <= 31 && mes >= 1 && mes <= 12) out.push({data: a + '-' + pad2(mes) + '-' + pad2(d), i: m.index, fim: m.index + m[0].length});
+    }
+    return out;
+  }
+  function horaEm(trecho) {
+    const m = RE_HORA_AUD.exec(trecho);
+    if (!m) return '';
+    const h = Number(m[1]), mi = Number(m[2] || 0);
+    return h <= 23 && mi <= 59 ? pad2(h) + ':' + pad2(mi) : '';
+  }
+  function audiencia(it) {
+    const t = String(it.texto || '').replace(/\s+/g, ' ');
+    if (!/audi[êe]ncia/i.test(t)) return null;
+    const desde = String(it.data || '').slice(0, 10);
+    const cancelada = /cancel(?:o|a-se|ad[ao]|amento)\b[^.]{0,80}audi[êe]ncia|audi[êe]ncia[^.]{0,120}\b(?:cancelad|sem efeito|retirad[ao] de pauta)/i.test(t);
+    const re = /audi[êe]ncia/gi; let m, achou = null;
+    while ((m = re.exec(t)) && !achou) {
+      // data depois da palavra (até 400 caracteres) ou, sem ela, logo antes ("designo o dia X para a audiência")
+      const depois = t.slice(m.index, m.index + 400), antes = t.slice(Math.max(0, m.index - 160), m.index);
+      const ok = (x) => !desde || x.data >= desde;
+      let d = datasEm(depois).find(ok), base = depois;
+      if (!d) { d = datasEm(antes).filter(ok).pop(); base = antes; }
+      if (!d) continue;
+      const hora = horaEm(base.slice(d.fim, d.fim + 90)) || horaEm(base.slice(Math.max(0, d.i - 60), d.i)) || horaEm(depois);
+      achou = {data: d.data, hora, trecho: t.slice(Math.max(0, m.index - 80), m.index + 320).trim(), janela: antes + depois};
+    }
+    if (!achou && !cancelada) return null;
+    const ctx = semAcento(achou ? achou.janela : t);
+    const tipo = /CONCILIA|MEDIA/.test(ctx) ? 'conciliacao' : /INSTRU/.test(ctx) ? 'instrucao' : /SANEAMENTO/.test(ctx) ? 'saneamento' : 'outra';
+    const modalidade = /HIBRID/.test(semAcento(t)) ? 'hibrida'
+      : /VIDEOCONFER|VIRTUAL|TELEPRESENCIAL|\bTEAMS\b|\bZOOM\b|GOOGLE MEET|WEBEX|\bON-?LINE\b/.test(semAcento(t)) ? 'virtual'
+      : /\bPRESENCIAL\b|\bSALA\b/.test(semAcento(t)) ? 'presencial' : '';
+    const links = (t.match(/https?:\/\/[^\s<>"')]+/g) || []).map((u) => u.replace(/[.,;:]+$/, ''));
+    const link = links.find((u) => /teams|zoom|meet\.|webex|jitsi|videoconf|audiencia|scheduler/i.test(u)) || '';
+    const lm = /\b(sala\s+[^.;]{1,120}|local\s*:?\s*[^.;]{3,120})/i.exec(achou ? achou.janela : t);
+    return {data: achou ? achou.data : '', hora: achou ? achou.hora : '', tipo, modalidade, link,
+      local: modalidade !== 'virtual' && lm ? lm[1].replace(/^local\s*:?\s*/i, '').trim() : '', redesignada: /redesign|remarc|nova data/i.test(t), cancelada: cancelada && !(achou && /redesign/i.test(t)),
+      trecho: achou ? achou.trecho : ''};
+  }
+
   /** Dados para cadastrar um processo a partir das intimações dele (mais recente primeiro). */
   function dadosCadastro(itens) {
     const ord = [...itens].sort((a, b) => b.data.localeCompare(a.data));
@@ -240,5 +294,5 @@
   }
 
   return {API, janela, normalizarItem, mesclar, textoPlano, buscar, url, mascarar, digitos, somaDias,
-    partes, partesTexto, origem, prazo, situacao, dadosCadastro};
+    partes, partesTexto, origem, prazo, situacao, audiencia, dadosCadastro};
 });

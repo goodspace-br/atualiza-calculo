@@ -509,6 +509,55 @@ def main():
             pg.click('[data-sec="bens"]')
             pg.click('[data-bnovo="SISBAJUD"]')
             assert pg.locator("[data-bi][data-k=sistema]").count() == 1
+
+            # ---------- audiências (09/12/2026) ----------
+            d_aud = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()
+            d_red = (datetime.date.today() + datetime.timedelta(days=40)).isoformat()
+            br = lambda iso: "/".join(reversed(iso.split("-")))
+            # intimação fictícia do DJEN designando audiência neste processo
+            pg.evaluate("""([d, br]) => { const db = window.__ac.dados(), p = db.processos.find(p => p.acordos.length), n = p.numero.replace(/\\D/g, '');
+              db.djen.itens.push({id: 'aud-e2e', data: new Date().toISOString().slice(0, 10), tribunal: 'TJSC', tipo: 'Intimação', documento: 'DESPACHO', orgao: 'Vara Fictícia', classe: '', processo: n, mascara: p.numero,
+                texto: 'Designo audiência de conciliação para o dia ' + br + ', às 14h30min, a ser realizada por videoconferência pelo link (https://teams.microsoft.com/l/e2e).', link: '', lida: false, achadaEm: ''}); }""", [d_aud, br(d_aud)])
+            pg.click('[data-sec="audiencias"]')
+            assert "Encontrado nas intimações" in pg.inner_text("#painel")
+            assert pg.input_value('[data-auddata="aud-e2e"]') == d_aud and pg.input_value('[data-audhora="aud-e2e"]') == "14:30"
+            pg.click('[data-audapl="aud-e2e"]')
+            pg.wait_for_selector(".aud")
+            au = pg.evaluate("() => window.__ac.dados().processos.find(p => p.acordos.length).audiencias[0]")
+            assert (au["data"], au["hora"], au["tipo"], au["modalidade"], au["link"]) == (d_aud, "14:30", "conciliacao", "virtual", "https://teams.microsoft.com/l/e2e"), au
+            assert "Encontrado nas intimações" not in pg.inner_text("#painel")  # sugestão tratada
+            assert pg.get_attribute(".aud a.btn.pri", "href") == "https://teams.microsoft.com/l/e2e"  # Entrar na audiência
+            g = pg.get_attribute(".aud a[href^='https://calendar.google.com/']", "href")
+            assert "T143000" in g and "ctz=America/Sao_Paulo" in g, g
+            with pg.expect_download() as dl:
+                pg.click("[data-audics]")
+            assert "DTSTART:" + d_aud.replace("-", "") + "T173000Z" in Path(dl.value.path()).read_text(encoding="utf-8")
+            # preparação (recolhida: faltam mais de 7 dias): cálculo para a data da audiência
+            pg.click(".aud details summary")
+            pg.click("[data-audcalc]")
+            assert "Débito em " + br(d_aud) in pg.inner_text(".aud")
+            # redesignação guarda a data anterior
+            pg.click("[data-audredes]")
+            pg.fill("#rdData", d_red); pg.fill("#rdHora", "09:00"); pg.fill("#rdMotivo", "evento 99")
+            pg.click("[data-audredok]")
+            assert "Datas anteriores: " + br(d_aud) + " às 14:30 (evento 99)" in pg.inner_text(".aud")
+            # petição com os dados da audiência (a preparação continua aberta depois de recalcular e redesignar)
+            pg.click('[data-audpet="pad-carta-preposicao"]')
+            pg.wait_for_selector('.mod.sug')
+            assert "Carta de preposição" in pg.inner_text(".mod.sug")
+            pg.click('[data-sec="audiencias"]')
+            # resultado: realizada com acordo → registrar o acordo ligado à audiência
+            pg.select_option('.aud [data-ak="situacao"]', "realizada")
+            pg.select_option('.aud [data-ak="resultado"]', "acordo")
+            pg.click("[data-audacordo]")
+            assert pg.input_value("#naData") == d_red
+            pg.click("#bCancAc")
+            pg.click('[data-sec="audiencias"]')
+            pg.select_option('.aud [data-ak="situacao"]', "designada")  # volta a designada para conferir o Painel
+            pg.click("#bPainel")
+            pg.wait_for_selector(".kpis")
+            painel_txt = pg.text_content("#main")  # 40 dias: fica em "Mais adiante" (recolhido)
+            assert "Audiência de conciliação/mediação (virtual)" in painel_txt and br(d_red) + " às 09:00" in painel_txt, painel_txt[:600]
             pg.click("#bPainel")
             pg.wait_for_selector(".kpis")
             assert "Acordo: parcela 1/2" in pg.inner_text("#main")
