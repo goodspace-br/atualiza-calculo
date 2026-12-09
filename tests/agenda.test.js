@@ -134,3 +134,55 @@ ok('audiências: eventos com hora, Google com fuso e .ics com lembretes', () => 
   const g2 = A.grupos(evs, '2027-01-06', 7);
   assert.strictEqual(g2.vencidos[0].audId, 'a2'); // passou sem resultado
 });
+
+ok('tarefas do processo', () => {
+  const p = {id: 'p1', numero: '0000001-11.2026.8.24.0001', passivo: 'Fulano de Teste', criado: '2026-01-01', tarefas: [
+    {id: 't1', descricao: 'Reiterar o SISBAJUD', data: '2027-02-10', feita: false},
+    {id: 't2', descricao: 'Cobrar comprovante do cliente', data: '', feita: false},          // sem data: não vira evento
+    {id: 't3', descricao: 'Já feita', data: '2027-01-05', feita: true, feitaEm: '2027-01-04'}]};
+  const evs = A.eventos([p]);
+  assert.strictEqual(evs.length, 1);
+  assert.deepStrictEqual([evs[0].tipo, evs[0].tid, evs[0].titulo, evs[0].data], ['tarefa', 't1', 'Reiterar o SISBAJUD', '2027-02-10']);
+  const ics = A.ics(evs, {});
+  assert.ok(ics.includes('SUMMARY:Tarefa: Reiterar o SISBAJUD — Proc. 0000001'), ics);
+  assert.ok(ics.includes('UID:nexo-tarefa-t1-20270210@nexo'));
+  assert.deepStrictEqual(A.ultimaMov(p, []), {data: '2027-01-04', oque: 'Tarefa concluída'});
+});
+
+ok('linha do tempo do processo', () => {
+  const p = {numero: '0000001-11.2026.8.24.0001', criado: '2026-01-10', fase: 'Penhora on-line', faseEm: '2026-03-01',
+    peticoes: [{titulo: 'Juntada de cálculo', criada: '2026-03-02', protocoladaEm: '2026-03-03'}],
+    historico: [{salvoEm: '2026-03-02T10:00:00Z', total: 1234.5, dataCalculo: '2026-03-02'}],
+    bens: [{data: '2026-04-01', sistema: 'SISBAJUD', resultado: 'negativa', evento: '55'}],
+    acordos: [], tarefas: [{descricao: 'Ligar', feita: true, feitaEm: '2026-04-02'}],
+    audiencias: [{criada: '2026-02-01', data: '2026-02-20', hora: '14:00', tipo: 'conciliacao', modalidade: 'virtual', situacao: 'realizada', resultado: 'sem-acordo', historico: []}],
+    financeiro: [{data: '2026-04-05', valor: 100, evento: 'alvará', repassadoEm: '2026-04-06'}]};
+  const L = A.linhaDoTempo(p, [{processo: '00000011120268240001', data: '2026-02-15', tipo: 'Intimação', documento: 'DESPACHO', texto: 'Designo audiência.'}]);
+  assert.strictEqual(L[0].titulo, 'Repasse ao cliente');
+  assert.strictEqual(L[L.length - 1].titulo, 'Processo cadastrado no Nexo');
+  const t = L.map((x) => x.titulo);
+  assert.ok(t.includes('Pesquisa de bens: SISBAJUD — negativa'));
+  assert.ok(t.includes('Petição protocolada: Juntada de cálculo'));
+  assert.ok(t.includes('Cálculo atualizado: R$ 1.234,50') || t.some((x) => /^Cálculo atualizado: R\$\s1\.234,50$/.test(x)), t);
+  assert.ok(t.includes('Audiência realizada: sem acordo'));
+  assert.ok(t.includes('Intimação · DESPACHO'));
+  assert.ok(t.includes('Tarefa feita: Ligar'));
+  for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].data >= L[i].data);
+});
+
+ok('prescrição intercorrente (art. 921)', () => {
+  assert.strictEqual(A.somaMeses('2024-01-31', 1), '2024-02-29');
+  assert.strictEqual(A.somaMeses('2025-03-10', -12), '2024-03-10');
+  const p = {id: 'x', numero: '1', fase: 'Suspenso (art. 921)', prescricao: {termo: '2025-03-10', anos: '5'}};
+  const r = A.prescricao(p);
+  assert.deepStrictEqual([r.fimSusp, r.limite, r.aviso], ['2026-03-10', '2031-03-10', '2030-03-10']);
+  assert.strictEqual(A.prescricao({prescricao: {termo: '2025-03-10', anos: '3', suspensaoUsada: true, antecedencia: 6}}).limite, '2028-03-10');
+  assert.strictEqual(A.prescricao({prescricao: {termo: ''}}), null);
+  assert.strictEqual(A.riscoPrescricao([p], '2030-03-09').length, 0);
+  const rk = A.riscoPrescricao([p], '2030-03-10');
+  assert.strictEqual(rk.length, 1); assert.strictEqual(rk[0].dias, 365);
+  assert.strictEqual(A.riscoPrescricao([Object.assign({}, p, {fase: 'Arquivado'})], '2031-01-01').length, 0);
+  const ev = A.eventos([p]).find((e) => e.tipo === 'prescricao');
+  assert.strictEqual(ev.data, '2031-03-10');
+  assert.ok(A.ics([ev], {}).includes('SUMMARY:Prescrição intercorrente (data provável) — Proc. 1'));
+});

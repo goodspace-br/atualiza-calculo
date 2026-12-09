@@ -40,6 +40,13 @@ Dentro de cada processo, a aba **Petições** cria petições a partir de modelo
 - **Acordo** (dentro do processo): parcelas, pagamentos, atraso, saldo com multa em caso de descumprimento, lançamento dos pagamentos no cálculo e petições de homologação e de descumprimento.
 - **Carteira**: recalcula todos os processos para hoje (sem salvar, até você pedir) e baixa uma planilha para o Excel.
 - **Bens** (dentro do processo): registro das pesquisas por sistema (SISBAJUD, RENAJUD, INFOJUD, CNIB…), com o resultado e a petição sugerida.
+- **Backup automático** (Meus dados): grava o backup do dia, sozinho, numa pasta escolhida (de preferência do OneDrive/Google Drive). Chrome e Edge.
+- **Tarefas e "Meu dia"**: tarefas com data em cada processo; o Painel abre com intimações novas, vencidos, o que é para hoje e tarefas sem data.
+- **Petições em lote** (Carteira): o mesmo modelo para vários processos, cada um com seus dados, num .zip com os Word.
+- **Financeiro e prestação de contas**: recebimentos, honorários contratuais e repasses por processo; relatório mensal para o cliente (PDF e Excel).
+- **Linha do tempo** (dentro do processo): tudo o que foi registrado, em ordem de data, para imprimir ou copiar.
+- **Prescrição intercorrente**: data provável (art. 921, CPC) a partir do termo inicial informado, com aviso no Painel.
+- **Cadastro por planilha**: colar do Excel ou abrir um .csv e cadastrar vários processos de uma vez.
 - **Audiências** (dentro do processo): data, hora, tipo, modalidade e link; leitura da intimação do DJEN que designa ou redesigna; Painel e Google Agenda com hora e lembretes; preparação com cálculo para a data; resultado e registro do acordo; carta de preposição e outros modelos.
 
 ## Índices

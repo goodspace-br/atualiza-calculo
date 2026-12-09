@@ -14,6 +14,31 @@
   const dBR = (s) => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
   const soDig = (s) => String(s || '').replace(/\D/g, '');
   const encerrado = (p) => /encerrad|arquivad|extint/i.test(String(p.fase || ''));
+  // Soma meses mantendo o dia (31/01 + 1 mês = 28 ou 29/02). Prazos em anos vencem no mesmo dia e mês (CC, art. 132, § 3º).
+  function somaMesesD(s, n) {
+    const [y, m, d] = String(s).slice(0, 10).split('-').map(Number), t = (m - 1) + n, ano = y + Math.floor(t / 12), mes = ((t % 12) + 12) % 12;
+    const ult = new Date(Date.UTC(ano, mes + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(ano, mes, Math.min(d, ult))).toISOString().slice(0, 10);
+  }
+  // Prescrição intercorrente (CPC, art. 921, §§ 1º, 4º e 4º-A, red. Lei 14.195/2021): conta da ciência da primeira tentativa
+  // infrutífera de localizar o devedor ou bens; fica suspensa uma única vez por até 1 ano; depois corre o prazo da pretensão
+  // (Súmula 150 do STF; padrão 5 anos, CC art. 206, § 5º, I — critério do usuário, editável). Citação ou constrição efetiva
+  // interrompem: o usuário informa então novo termo inicial. Devolve null sem termo inicial.
+  function prescricao(p) {
+    const z = (p && p.prescricao) || {};
+    if (!z.termo || !ISO.test(z.termo)) return null;
+    const anos = Number(String(z.anos == null || z.anos === '' ? '5' : z.anos).replace(',', '.'));
+    const a = Number.isFinite(anos) && anos > 0 ? anos : 5;
+    const fimSusp = z.suspensaoUsada ? z.termo.slice(0, 10) : somaMesesD(z.termo, 12);
+    const limite = somaMesesD(fimSusp, Math.round(a * 12));
+    const ant = Number(z.antecedencia) >= 0 && z.antecedencia !== '' && z.antecedencia != null ? Number(z.antecedencia) : 12;
+    return {termo: z.termo.slice(0, 10), anos: a, fimSusp, limite, aviso: somaMesesD(limite, -ant), antecedencia: ant, suspensao: !z.suspensaoUsada};
+  }
+  // Processos em andamento já dentro da janela de aviso (hoje ≥ aviso), da data-limite mais próxima à mais distante.
+  function riscoPrescricao(processos, hoje) {
+    return (processos || []).filter((p) => !encerrado(p)).map((p) => ({p, r: prescricao(p)}))
+      .filter((x) => x.r && hoje >= x.r.aviso).map((x) => Object.assign(x, {dias: entre(hoje, x.r.limite)})).sort((a, b) => a.r.limite.localeCompare(b.r.limite));
+  }
 
   // ---------- audiências ----------
   const TIPOS_AUD = {conciliacao: 'Conciliação/mediação', instrucao: 'Instrução e julgamento', saneamento: 'Saneamento', outra: 'Outra'};
@@ -36,6 +61,10 @@
       designadas(p).forEach((a) => out.push({tipo: 'audiencia', pid: p.id, audId: a.id, numero: p.numero || '', passivo: p.passivo || '', data: a.data.slice(0, 10),
         hora: HORA.test(a.hora || '') ? a.hora : '', titulo: tituloAudiencia(a), link: String(a.link || '').trim(), local: String(a.local || '').trim(),
         modalidade: a.modalidade || ''}));
+      const pr = encerrado(p) ? null : prescricao(p);
+      if (pr) out.push({tipo: 'prescricao', pid: p.id, numero: p.numero || '', passivo: p.passivo || '', data: pr.limite, titulo: 'Prescrição intercorrente (data provável)'});
+      (p.tarefas || []).filter((t) => !t.feita && t.data && ISO.test(t.data)).forEach((t) => out.push({tipo: 'tarefa', pid: p.id, tid: t.id,
+        numero: p.numero || '', passivo: p.passivo || '', data: t.data.slice(0, 10), titulo: String(t.descricao || '').trim() || 'Tarefa'}));
       (p.acordos || []).filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').forEach((a) => {
         const abertas = (a.parcelas || []).filter((x) => !x.pagoEm && x.venc && ISO.test(x.venc));
         const P = (a.parcelas || []).filter((y) => !y.entrada);
@@ -78,6 +107,7 @@
     (p.bens || []).forEach((b) => add(b.data, 'Pesquisa de bens (' + (b.sistema || 'sistema') + ')'));
     (p.acordos || []).forEach((a) => { add(a.data, 'Acordo'); (a.parcelas || []).forEach((x) => add(x.pagoEm, 'Pagamento de acordo')); });
     (p.audiencias || []).forEach((a) => { add(a.criada, 'Audiência designada'); if (a.situacao === 'realizada') add(a.data, 'Audiência realizada'); });
+    (p.tarefas || []).forEach((t) => { if (t.feita) add(t.feitaEm, 'Tarefa concluída'); });
     add(p.faseEm, 'Situação alterada');
     add(p.criado, 'Cadastro');
     if (!c.length) return null;
@@ -103,8 +133,9 @@
         o.comParte && e.passivo ? 'Parte: ' + e.passivo : '', 'Conferir data, hora e link no eproc. Gerado pelo Nexo.'].filter(Boolean).join('\n');
       return {titulo: e.titulo + ' — ' + proc, det, local: e.link || e.local || ''};
     }
-    const titulo = (e.tipo === 'acordo' ? '' : 'Prazo: ') + e.titulo + ' — ' + proc;
-    const det = [e.tipo === 'acordo' ? 'Vencimento de parcela de acordo: conferir se foi paga.' : 'Data final do prazo (conferir no eproc).',
+    const titulo = (e.tipo === 'acordo' || e.tipo === 'prescricao' ? '' : e.tipo === 'tarefa' ? 'Tarefa: ' : 'Prazo: ') + e.titulo + ' — ' + proc;
+    const det = [e.tipo === 'acordo' ? 'Vencimento de parcela de acordo: conferir se foi paga.' : e.tipo === 'tarefa' ? 'Tarefa anotada no Nexo.'
+      : e.tipo === 'prescricao' ? 'Data provável calculada pelo Nexo a partir do termo inicial informado (CPC, art. 921, § 4º). Conferir e agir antes.' : 'Data final do prazo (conferir no eproc).',
       o.comParte && e.passivo ? 'Parte: ' + e.passivo : '', e.valor ? 'Valor: R$ ' + e.valor.toLocaleString('pt-BR', {minimumFractionDigits: 2}) : '', 'Gerado pelo Nexo.'].filter(Boolean).join('\n');
     return {titulo, det, local: ''};
   }
@@ -143,7 +174,7 @@
           'TRANSP:OPAQUE', ...alarme(t, '-P1D'), ...(e.hora ? alarme(t, '-PT1H') : []), 'END:VEVENT');
         return;
       }
-      L.push('BEGIN:VEVENT', 'UID:nexo-' + e.tipo + '-' + (e.parcelaId || e.pid) + '-' + compacta(e.data) + '@nexo', 'DTSTAMP:' + agora,
+      L.push('BEGIN:VEVENT', 'UID:nexo-' + e.tipo + '-' + (e.parcelaId || e.tid || e.pid) + '-' + compacta(e.data) + '@nexo', 'DTSTAMP:' + agora,
         'DTSTART;VALUE=DATE:' + compacta(e.data), 'DTEND;VALUE=DATE:' + compacta(somaDias(e.data, 1)),
         'SUMMARY:' + escIcs(t.titulo), 'DESCRIPTION:' + escIcs(t.det), 'TRANSP:TRANSPARENT',
         ...alarme(t, '-PT15H'), 'END:VEVENT');
@@ -165,6 +196,41 @@
     return '﻿' + [cab, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n') + '\r\n';
   }
 
+  // ---------- linha do tempo do processo (09/12/2026) ----------
+  // Tudo o que está registrado no Nexo, em ordem de data (mais recente primeiro). Cada item: {data, tipo, titulo, det}.
+  // tipo: intimacao | peticao | calculo | bens | acordo | audiencia | tarefa | financeiro | processo
+  const RES_BENS_LT = {requerida: 'requerida', deferida: 'deferida, aguardando resposta', positiva: 'positiva', parcial: 'parcial', negativa: 'negativa'};
+  const RES_AUD_LT = {acordo: 'acordo celebrado', 'sem-acordo': 'sem acordo', ausencia: 'parte contrária ausente', outro: 'ver observações'};
+  const moeda = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const curto = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : x; };
+  function linhaDoTempo(p, itensDjen) {
+    const L = [], n = soDig(p.numero);
+    const add = (data, tipo, titulo, det) => { if (data && ISO.test(data)) L.push({data: String(data).slice(0, 10), tipo, titulo, det: det || ''}); };
+    add(p.criado, 'processo', 'Processo cadastrado no Nexo');
+    if (p.faseEm) add(p.faseEm, 'processo', 'Situação: ' + (p.fase || '—'));
+    if (n) (itensDjen || []).filter((x) => x.processo === n).forEach((x) => add(x.data, 'intimacao', [x.tipo || 'Publicação', x.documento].filter(Boolean).join(' · '), curto(x.texto, 220)));
+    (p.peticoes || []).forEach((x) => { add(x.criada, 'peticao', 'Petição elaborada: ' + (x.titulo || '')); if (x.protocoladaEm) add(x.protocoladaEm, 'peticao', 'Petição protocolada: ' + (x.titulo || '')); });
+    (p.historico || []).forEach((h) => add(h.salvoEm, 'calculo', 'Cálculo atualizado: ' + moeda(h.total), 'Data-base ' + dBR(h.dataCalculo)));
+    (p.bens || []).forEach((b) => add(b.data, 'bens', 'Pesquisa de bens: ' + (b.sistema || 'sistema') + ' — ' + (RES_BENS_LT[b.resultado] || b.resultado || 'sem resultado'),
+      [Number(b.valor) ? 'Encontrado: ' + moeda(b.valor) : '', b.evento ? 'Evento ' + String(b.evento).replace(/^evento\s*/i, '') : '', b.obs || ''].filter(Boolean).join(' · ')));
+    (p.acordos || []).forEach((a) => {
+      const P = a.parcelas || [], tot = P.reduce((s2, x) => s2 + (Number(x.valor) || 0), 0);
+      add(a.data, 'acordo', 'Acordo celebrado: ' + moeda(tot) + ' em ' + P.filter((x) => !x.entrada).length + ' parcela(s)' + (P.some((x) => x.entrada) ? ' + entrada' : ''), a.evento ? 'Evento ' + a.evento : '');
+      P.filter((x) => x.pagoEm).forEach((x) => add(x.pagoEm, 'acordo', 'Pagamento de acordo: ' + moeda(x.valorPago !== '' && x.valorPago != null ? x.valorPago : x.valor)));
+    });
+    (p.audiencias || []).forEach((a) => {
+      add(a.criada, 'audiencia', 'Audiência designada: ' + tituloAudiencia(a), 'Para ' + dBR(a.data) + (a.hora ? ' às ' + a.hora : '') + (a.evento ? ' · ' + a.evento : ''));
+      (a.historico || []).forEach((h) => add(h.em, 'audiencia', 'Audiência redesignada', 'Antes: ' + dBR(h.data) + (h.hora ? ' às ' + h.hora : '') + (h.motivo ? ' · ' + h.motivo : '')));
+      if (a.situacao === 'realizada') add(a.data, 'audiencia', 'Audiência realizada' + (RES_AUD_LT[a.resultado] ? ': ' + RES_AUD_LT[a.resultado] : ''), a.ataEvento ? 'Ata: ' + a.ataEvento : '');
+      else if (a.situacao === 'nao-realizada') add(a.data, 'audiencia', 'Audiência não realizada', a.obs || '');
+      else if (a.situacao === 'cancelada') add(a.data, 'audiencia', 'Audiência cancelada', a.obs || '');
+    });
+    (p.tarefas || []).forEach((t) => { if (t.feita) add(t.feitaEm, 'tarefa', 'Tarefa feita: ' + (t.descricao || '')); });
+    (p.financeiro || []).forEach((f) => { add(f.data, 'financeiro', 'Valor recebido: ' + moeda(f.valor), f.evento || ''); if (f.repassadoEm) add(f.repassadoEm, 'financeiro', 'Repasse ao cliente', 'Do valor recebido em ' + dBR(f.data)); });
+    const ordem = {processo: 0, intimacao: 1, audiencia: 2, peticao: 3, bens: 4, calculo: 5, acordo: 6, financeiro: 7, tarefa: 8};
+    return L.sort((a, b) => b.data.localeCompare(a.data) || (ordem[a.tipo] - ordem[b.tipo]));
+  }
+
   return {eventos, grupos, ultimaMov, parados, linkGoogle, ics, csv, entre, somaDias, dBR, encerrado,
-    TIPOS_AUD, MODALIDADES_AUD, tituloAudiencia, designadas};
+    TIPOS_AUD, MODALIDADES_AUD, tituloAudiencia, designadas, linhaDoTempo, prescricao, riscoPrescricao, somaMeses: somaMesesD};
 });

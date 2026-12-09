@@ -65,6 +65,8 @@ Site estático, sem build e sem dependências de runtime.
 | `prazos.js` | Contagem de prazos em dias úteis a partir da disponibilização no DJEN (§11.2). UMD: `window.Prazos`. |
 | `peticoes.js` | Petições (§14): campos automáticos, extenso, preenchimento de modelos, ZIP, HTML→DOCX, leitura de .docx. UMD: `window.Peticoes`. |
 | `modelos.js` | Modelos padrão de petição (§14.2). UMD: `window.Modelos`. |
+| `financeiro.js` | Recebimentos, honorários contratuais, repasses e mês da prestação de contas (§15.6). UMD: `window.Financeiro`. |
+| `planilha.js` | Leitura de planilha colada/CSV para cadastro em lote (§15.6). UMD: `window.Planilha`. |
 | `agenda.js` | Painel (§15): eventos de prazo e de acordo, processos parados, link do Google Agenda, `.ics`, planilha CSV. UMD: `window.Agenda`. |
 | `termos.js` | Texto dos Termos de uso, versão, data e declarações (§16). UMD: `window.Termos`. O SHA-256 do arquivo inteiro identifica o texto aceito. |
 | `functions/` | Cloudflare Pages Functions do registro de aceites (§16): `api/aceite.js`, `api/admin/aceites.js`, `_lib/`. Únicas partes que rodam em servidor. |
@@ -309,6 +311,9 @@ processo = {
   acordos: [{id, data, evento, situacao:'cumprimento'|'descumprido'|'quitado', multa, obs,
              parcelas:[{id, venc, valor, pagoEm, valorPago /*'' = o mesmo valor*/, entrada}]}],
   bens: [{id, data, sistema, resultado:'requerida'|'deferida'|'positiva'|'parcial'|'negativa', valor, evento, obs}],
+  tarefas: [{id, descricao, data:'AAAA-MM-DD'|'', feita, feitaEm, criada}],              // §15.6
+  financeiro: [{id, data, valor, origem:'acordo'|'alvara'|'deposito'|'outra', evento, honorPct, repassadoEm, obs, acordoParcela?, pagamentoId?}],
+  prescricao: {termo, anos, suspensaoUsada, antecedencia},                                // §15.6
   audiencias: [{id, criada, data, hora 'HH:MM', tipo:'conciliacao'|'instrucao'|'saneamento'|'outra', descricao, modalidade:'virtual'|'presencial'|'hibrida',
                 link, local, evento, participantes, situacao:'designada'|'realizada'|'nao-realizada'|'cancelada', resultado, ataEvento, obs,
                 proposta, checklist:{i:true}, historico:[{data, hora, em, motivo}], calculo:{data, total, em}|null, fonte, acordoId}],  // §15.5
@@ -326,7 +331,7 @@ processo = {
   `pagehide`/`visibilitychange` descarregam pendências.
 - Mudança de esquema: manter compatibilidade (campos ausentes tratados com `|| {}`); se quebrar,
   criar `v2` com migração automática a partir de `v1`.
-- **Backup:** exportar baixa `backup-atualiza-calculo-AAAA-MM-DD.json`; importar substitui ou junta
+- **Backup automático** (09/12/2026): §15.6. **Backup:** exportar baixa `backup-atualiza-calculo-AAAA-MM-DD.json`; importar substitui ou junta
   (por `id`). Faixa de aviso se nunca exportou ou há mais de 7 dias. `.gitignore` bloqueia `backup-*.json`.
 - Trocar o domínio do site = armazenamento vazio no endereço novo (exportar/importar).
 
@@ -417,7 +422,7 @@ Impressão (lições):
 ## 10. Testes e fluxo de trabalho
 
 ```bash
-npm test                 # calc, leitor, djen, prazos, peticoes, agenda, aceite, funcoes (Node) e datajud_test.py (Python); nenhum usa rede
+npm test                 # calc, leitor, djen, prazos, peticoes, agenda, financeiro, planilha, aceite, funcoes (Node) e datajud_test.py (Python); nenhum usa rede
 python tests/e2e.py      # requer: pip install playwright && python -m playwright install chromium
 python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file://: indices.json não carrega)
 ```
@@ -437,7 +442,9 @@ python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file:
   Google Agenda, `.ics`, CSV; acordos (gerar, resumo, pagamento a menor, multa, pagamentos sem duplicar).
 - `e2e.py` também cobre (07/12/2026): acordo pelo formulário, lançar pagamentos, bens, Painel (.ics), Carteira (recalcular e planilha).
   E (09/12/2026) audiências: sugestão lida de intimação fictícia, registrar, Entrar, Google com hora, .ics em UTC, cálculo para a data,
-  redesignação com histórico, carta de preposição, resultado com acordo, Painel.
+  redesignação com histórico, carta de preposição, resultado com acordo, Painel. E (09/12/2026, §15.6) petições em lote (zip com
+  Word válidos, guardadas nos processos), financeiro (trazer do acordo, honorários, abater no cálculo, repasse, prestação de contas
+  e CSV), linha do tempo, prescrição no Painel, cadastro por planilha (já cadastrado/repetido), tarefas e Meu dia, backup em pasta (OPFS).
 - `peticoes.test.js`: extenso, data, máscara CNJ, valores automáticos, preencher, modelos padrão só
   com campos conhecidos, ZIP/unzip (inclusive deflate).
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
@@ -554,6 +561,12 @@ Pendências:
 4. Entrada própria para **valor homologado judicialmente** (principal/juros/acréscimos em uma data)
    como ponto de partida, quando houver decisão fixando o valor.
 5. ~~Rubricas do art. 523 por executado~~ — **feito em 06/12/2026** (ver §4.5).
+
+**Guardadas para depois (decisão do usuário, 09/12/2026 — "as demais pendências guarde para frente"):**
+- Lista de preparação da audiência **editável** (itens próprios e lista padrão) — único item da proposta de audiências não feito.
+- Valor homologado (pendência 4), senha/criptografia dos dados e backups, feriados do TJSC na lista de feriados extras,
+  assinatura (nome/OAB/cargo) no fim da memória de cálculo. Domínio próprio e sincronização automática com o Google Agenda
+  dependem de contas do usuário.
 
 Roadmap (ideias do usuário, sem decisão de escopo ainda):
 - ~~Abas por função e petições pré-definidas~~ — **feito em 06/12/2026** (§14).
@@ -723,6 +736,40 @@ Pedido do usuário: aba para audiências "eventuais", o mais prática possível.
 - Testes: `djen.test.js` (designação com link, redesignação por extenso com sala, formato "Data:/Hora:", cancelamento,
   audiência passada → null), `agenda.test.js` (eventos com hora, Google com fuso, .ics em UTC e lembretes, movimentação),
   `peticoes.test.js` (campos e modelos).
+
+### 15.6 Sugestões aprovadas em 09/12/2026 ("pode começar a fazer na ordem que você me mandou")
+1. **Backup automático numa pasta** (Meus dados, cartão "Backup automático"): File System Access API (Chrome/Edge; outros
+   navegadores veem o aviso e continuam com "Exportar backup"). O identificador da pasta fica no IndexedDB (`pastaBackup`, fora
+   do backup); config em `db.backupAuto = {ativo, nome, ultimo, manter, erro}`. Grava `backup-atualiza-calculo-AAAA-MM-DD.json`
+   ao abrir (se ainda não houver o do dia) e depois de cada gravação (no máximo a cada 10 min, só se a permissão já estiver
+   concedida); apaga só os arquivos do Nexo além dos `manter` mais recentes. Sem permissão (o navegador pode pedir de novo ao
+   reabrir): faixa `#bkAviso` com "Fazer o backup". Conta como backup exportado para a faixa de aviso de 7 dias.
+2. **Tarefas** (`p.tarefas`, cartão na seção Processo, atalhos +7/+15/+30 dias) e **"Meu dia"** (topo do Painel): intimações
+   novas por processo, vencidos e atrasados, hoje, tarefas sem data e "Anotar tarefa" rápido. Tarefa com data = evento
+   `tipo:'tarefa'` (Painel, Google, .ics com UID pelo id); tarefa feita conta como movimentação.
+3. **Petições em lote** (Carteira): caixas por processo + modelo + opções "guardar como rascunho em cada processo" (padrão) e
+   "calcular para hoje e salvar antes" (senão, último cálculo salvo). Gera um .zip com um Word por processo (nomes sem repetir) e
+   mostra o relatório com as pendências em amarelo por processo. Petição guardada leva `lote: true`.
+4. **Financeiro** (seção "Financeiro"): recebimentos (acordo, alvará/levantamento, depósito/PIX, outra), % de honorários
+   contratuais (do recebimento, senão do cliente em Meus dados — `clientes[].honorariosPct` —, senão `perfil.honorariosPct`),
+   honorários, valor a repassar, "Repassado em". "Trazer do acordo" (parcelas pagas, `acordoParcela`), "Abater no cálculo" (cria
+   pagamento, `pagamentoId`). Valores **nominais**. **Prestação de contas** (`tela='prestacao'`, botão na Carteira): mês e
+   cliente; resumo (recebido, honorários, repassado no mês, saldo a repassar no fim do mês), recebimentos do mês, repasses de
+   valores antigos, situação de cada processo com último cálculo, acordo e "No mês" (`Financeiro.atosNoMes`). Imprime pelo CSS da
+   memória (`#memoria`); CSV. Percentual dos honorários é **dado do usuário** (não há padrão).
+5. **Linha do tempo** (seção "Linha do tempo", `Agenda.linhaDoTempo`): cadastro, situação, intimações, petições, cálculos, bens,
+   acordo e pagamentos, audiências (designação, redesignação, resultado), tarefas feitas, recebimentos e repasses. Filtros por
+   tipo e período; imprimir (título "Histórico do processo") e copiar como texto (ordem cronológica).
+6. **Prescrição intercorrente** (`Agenda.prescricao`, cartão na seção Processo): termo inicial = ciência da 1ª tentativa
+   infrutífera (botão sugere a 1ª pesquisa de bens negativa) + 1 ano de suspensão (uma vez; caixa "já usada") + prazo em anos
+   (padrão 5, art. 206, § 5º, I, CC — **critério do usuário, editável**), anos civis (CC art. 132, § 3º). Aviso no Painel
+   (cartão + indicador) a partir de `antecedencia` meses antes (padrão 12) e evento no .ics na data provável. Interrupção
+   (§ 4º-A): o usuário informa novo termo inicial. Encerrados ficam fora. É alerta, não decisão.
+7. **Cadastro por planilha** (`tela='importar'`, Carteira e tela inicial): colar do Excel (tabulação) ou .csv (`;`/`,`, aspas,
+   UTF-8 ou Windows-1252). Colunas pelo título (`Planilha.COLUNAS`); sem títulos (linha com algarismos), ordem número/ativo/
+   passivo/situação. Conferência: já cadastrado (mesmo número) e repetido na planilha não entram; número fora do CNJ e data não
+   reconhecida aparecem para conferir; polo ativo único quando a planilha não tem a coluna.
+- Testes: `financeiro.test.js`, `planilha.test.js`, `agenda.test.js` (tarefas, linha do tempo, prescrição) e `e2e.py`.
 
 ## 16. Termos de uso e registro de aceite (08/12/2026)
 

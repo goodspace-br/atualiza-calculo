@@ -571,6 +571,148 @@ def main():
                 pg.click("#bPlanilha")
             assert dl.value.suggested_filename.endswith(".csv")
 
+            # ---------- petições em lote (09/12/2026) ----------
+            n_cart = pg.locator("[data-lote]").count()
+            assert n_cart >= 2, n_cart
+            pet_antes = pg.evaluate("() => window.__ac.dados().processos.reduce((s, p) => s + p.peticoes.length, 0)")
+            assert pg.is_disabled("#bLote")
+            pg.check("#loteTodos")
+            pg.select_option("#loteMod", "pad-juntada-calculo")
+            pg.once("dialog", lambda d: d.accept())
+            with pg.expect_download() as dl:
+                pg.click("#bLote")
+            assert dl.value.suggested_filename.endswith(".zip")
+            with zipfile.ZipFile(dl.value.path()) as z:
+                nomes_z = z.namelist()
+                assert len(nomes_z) == n_cart and len(set(nomes_z)) == n_cart, nomes_z
+                for n in nomes_z:
+                    with zipfile.ZipFile(io.BytesIO(z.read(n))) as d:
+                        minidom.parseString(d.read("word/document.xml"))  # cada Word é válido
+            pg.wait_for_selector(".aviso:has-text('petição(ões) gerada(s)')")
+            pet_depois = pg.evaluate("() => window.__ac.dados().processos.reduce((s, p) => s + p.peticoes.length, 0)")
+            assert pet_depois == pet_antes + n_cart, (pet_antes, pet_depois)
+
+            # ---------- financeiro e prestação de contas (09/12/2026) ----------
+            pg.click("#bPerfil")
+            pg.fill('[data-pf="honorariosPct"]', "20")
+            pid_ac = pg.evaluate("() => window.__ac.dados().processos.find((p) => p.acordos.length).id")
+            pg.click(f'#lista [data-id="{pid_ac}"]')
+            pg.click('[data-sec="financeiro"]')
+            assert "Honorários contratuais: 20%" in pg.inner_text("#painel")
+            n_pag_ac = pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).acordos[0].parcelas.filter((x) => x.pagoEm).length", pid_ac)
+            if n_pag_ac:
+                pg.click("#bFinAcordo")
+                assert pg.locator("#bFinAcordo").count() == 0
+            pg.click("#bFinNovo")
+            linha = pg.locator(".tbl.fin tbody tr").last
+            linha.locator('[data-fk="valor"]').fill("1.000,00")
+            linha.locator('[data-fk="valor"]').dispatch_event("change")
+            linha = pg.locator(".tbl.fin tbody tr").last
+            lt = linha.inner_text().replace(" ", " ")
+            assert "R$ 200,00" in lt and "R$ 800,00" in lt, lt
+            n_pg = pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).pagamentos.length", pid_ac)
+            linha.locator("[data-fcalc]").click()
+            assert pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).pagamentos.length", pid_ac) == n_pg + 1
+            pg.locator(".tbl.fin tbody tr").last.locator("[data-fhoje]").click()
+            fin = pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).financeiro", pid_ac)
+            assert fin[-1]["repassadoEm"] == datetime.date.today().isoformat() and fin[-1]["pagamentoId"], fin
+            pg.click("#bCarteira"); pg.click("#bPrestacao")
+            rel = pg.inner_text("#memoria")
+            assert "Relatório de prestação de contas" in rel and "Alvará / levantamento" in rel, rel[:500]
+            with pg.expect_download() as dl:
+                pg.click("#bPrCsv")
+            assert "1000,00" in Path(dl.value.path()).read_text(encoding="utf-8-sig").replace(".", "")
+
+            # ---------- linha do tempo (09/12/2026) ----------
+            pg.click(f'#lista [data-id="{pid_ac}"]')
+            pg.click('[data-sec="linha"]')
+            lt_txt = pg.inner_text("#memoria")
+            for esperado in ["Acordo celebrado", "Pesquisa de bens", "Valor recebido", "Repasse ao cliente", "Audiência designada", "Processo cadastrado no Nexo"]:
+                assert esperado in lt_txt, (esperado, lt_txt[:800])
+            pg.uncheck('[data-ltt="financeiro"]')
+            assert "Repasse ao cliente" not in pg.inner_text("#memoria")
+            pg.check('[data-ltt="financeiro"]')
+
+            # ---------- prescrição intercorrente (09/12/2026) ----------
+            pg.click('[data-sec="processo"]')
+            if not pg.is_visible("#prTermo"):
+                pg.click("summary:has-text('Prescrição intercorrente')")
+            hj = datetime.date.today()
+            termo = hj.replace(year=hj.year - 6) + datetime.timedelta(days=90)  # + 1 ano de suspensão + 5 anos = daqui a ~90 dias
+            pg.fill("#prTermo", termo.isoformat()); pg.dispatch_event("#prTermo", "change")
+            assert "Prescrição provável em" in pg.inner_text("#painel")
+            pg.click("#bPainel")
+            assert "em risco de prescrição" in pg.inner_text(".kpis")
+            assert "Prescrição intercorrente" in pg.inner_text("#main")
+
+            # ---------- cadastro por planilha (09/12/2026) ----------
+            n_proc = pg.evaluate("() => window.__ac.dados().processos.length")
+            num_existente = pg.evaluate("() => window.__ac.dados().processos.find((p) => p.numero).numero")
+            pg.click("#bCarteira"); pg.click("#bImportar")
+            pg.fill("#impTxt", "Número do processo\tExecutado\tSituação\tData do prazo\n"
+                    "9999999-11.2026.8.24.0009\tPessoa Fictícia Um\tAguardando citação\t20/01/2027\n"
+                    + num_existente + "\tJá Existe\tPenhora\t\n"
+                    "9999999-11.2026.8.24.0009\tRepetida\t\t\n")
+            pg.click("#bImpLer")
+            conf = pg.inner_text("#main")
+            assert "já cadastrado" in conf and "repetido na planilha" in conf, conf[:800]
+            pg.fill("#impAtivo", "Instituição Fictícia")
+            pg.click("#bImpOk")
+            pg.wait_for_selector(".aviso:has-text('1 processo(s) cadastrado(s)')")
+            novo = pg.evaluate("() => window.__ac.dados().processos.find((p) => p.numero === '9999999-11.2026.8.24.0009')")
+            assert pg.evaluate("() => window.__ac.dados().processos.length") == n_proc + 1
+            assert (novo["ativo"], novo["passivo"], novo["prazo"]["data"], novo["partes"]) == ("Instituição Fictícia", "Pessoa Fictícia Um", "2027-01-20", "Instituição Fictícia x Pessoa Fictícia Um"), novo
+
+            # ---------- tarefas e "Meu dia" (09/12/2026) ----------
+            pg.click("#bPainel")
+            pg.wait_for_selector("#bMdTarefa")
+            pg.fill("#mdTarefa", "Cobrar comprovante do cliente")
+            pg.click("#bMdTarefa")  # anotada para hoje, no primeiro processo
+            assert pg.locator(".md .ev-tar").filter(has_text="Cobrar comprovante do cliente").count() == 1
+            pg.locator(".md .ev-tar [data-tconc]").first.click()
+            assert "Cobrar comprovante do cliente" not in pg.inner_text(".md")
+            pid_t = pg.evaluate("() => window.__ac.dados().processos.find((p) => p.tarefas.length).id")
+            t0 = pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).tarefas[0]", pid_t)
+            assert t0["feita"] and t0["feitaEm"] == datetime.date.today().isoformat(), t0
+            pg.click(f'#lista [data-id="{pid_t}"]')
+            pg.click('[data-sec="processo"]')
+            pg.fill("#tNova", "Reiterar o SISBAJUD")
+            pg.click('[data-tmais="30"]')
+            pg.press("#tNova", "Enter")
+            d30 = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()
+            assert pg.input_value('.tar-l [data-tk="data"]') == d30
+            assert "Feitas (1)" in pg.inner_text("#painel")
+            with pg.expect_download() as dl:
+                pg.click("#bPainel"); pg.click("#bIcs")
+            assert "SUMMARY:Tarefa: Reiterar o SISBAJUD" in Path(dl.value.path()).read_text(encoding="utf-8")
+
+            # ---------- backup automático numa pasta (09/12/2026) ----------
+            # a pasta escolhida é simulada pelo sistema de arquivos privado do navegador (OPFS)
+            pg.evaluate("""async () => { window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+              const r = await navigator.storage.getDirectory();
+              await (await (await r.getFileHandle('backup-atualiza-calculo-2000-01-01.json', {create: true})).createWritable()).close();
+              await (await (await r.getFileHandle('outro-arquivo.txt', {create: true})).createWritable()).close(); }""")
+            pg.click("#bPerfil")
+            pg.select_option("[data-bk-manter]", "7")
+            pg.click('[data-bk="pasta"]')
+            pg.wait_for_selector('[data-bk="desativar"]')
+            arqs = pg.evaluate("""async () => { const r = await navigator.storage.getDirectory(), out = {};
+              for await (const [n, h] of r.entries()) { const t = await (await h.getFile()).text(); out[n] = t ? JSON.parse(t).processos.length : 0; } return out; }""")
+            hoje_iso = datetime.date.today().isoformat()
+            assert arqs.get(f"backup-atualiza-calculo-{hoje_iso}.json", 0) >= 1, arqs
+            assert "outro-arquivo.txt" in arqs  # só mexe nos arquivos de backup do Nexo
+            pg.evaluate("""async () => { const r = await navigator.storage.getDirectory();
+              for (let i = 1; i <= 9; i++) await (await (await r.getFileHandle('backup-atualiza-calculo-2001-01-0' + i + '.json', {create: true})).createWritable()).close(); }""")
+            pg.click('[data-bk="agora"]')
+            pg.wait_for_timeout(300)
+            n_bk = pg.evaluate("""async () => { const r = await navigator.storage.getDirectory(); let n = 0; for await (const [k] of r.entries()) if (/^backup-atualiza-calculo-/.test(k)) n++; return n; }""")
+            assert n_bk == 7, n_bk  # mantém só os 7 mais recentes
+            assert "Último backup: " + "/".join(reversed(hoje_iso.split("-"))) in pg.inner_text("#main")
+            assert pg.locator("#bkAviso").is_hidden()
+            pg.reload(); pg.wait_for_timeout(500)
+            pg.click("#bPerfil")
+            assert pg.locator('[data-bk="desativar"]').count() == 1  # pasta lembrada depois de recarregar
+
             # ---------- termos de uso: aceite lembrado, tela própria e comprovante ----------
             pg.reload()
             pg.wait_for_timeout(500)
