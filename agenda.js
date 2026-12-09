@@ -226,6 +226,7 @@
       else if (a.situacao === 'cancelada') add(a.data, 'audiencia', 'Audiência cancelada', a.obs || '');
     });
     (p.tarefas || []).forEach((t) => { if (t.feita) add(t.feitaEm, 'tarefa', 'Tarefa feita: ' + (t.descricao || '')); });
+    (p.propostas || []).forEach((x) => add(x.em, 'acordo', 'Proposta de acordo enviada (' + (x.canal || '') + '): ' + moeda(x.total) + (x.n ? ', entrada ' + moeda(x.entrada) + ' + ' + x.n + '× ' + moeda(x.parcela) : ' à vista'), x.validade ? 'Válida até ' + dBR(x.validade) : ''));
     (p.financeiro || []).forEach((f) => { add(f.data, 'financeiro', 'Valor recebido: ' + moeda(f.valor), f.evento || ''); if (f.repassadoEm) add(f.repassadoEm, 'financeiro', 'Repasse ao cliente', 'Do valor recebido em ' + dBR(f.data)); });
     const ordem = {processo: 0, intimacao: 1, audiencia: 2, peticao: 3, bens: 4, calculo: 5, acordo: 6, financeiro: 7, tarefa: 8};
     return L.sort((a, b) => b.data.localeCompare(a.data) || (ordem[a.tipo] - ordem[b.tipo]));

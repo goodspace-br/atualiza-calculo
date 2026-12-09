@@ -47,6 +47,10 @@ Dentro de cada processo, a aba **Petições** cria petições a partir de modelo
 - **Linha do tempo** (dentro do processo): tudo o que foi registrado, em ordem de data, para imprimir ou copiar.
 - **Prescrição intercorrente**: data provável (art. 921, CPC) a partir do termo inicial informado, com aviso no Painel.
 - **Cadastro por planilha**: colar do Excel ou abrir um .csv e cadastrar vários processos de uma vez.
+- **Simulador de acordo** (seção Acordo): desconto, entrada e parcelas sobre o débito atualizado, conferência dos limites autorizados pelo cliente, mensagem pronta para WhatsApp ou e-mail e PIX "copia e cola" com QR Code.
+- **Próximo passo**: o Nexo sugere o que fazer em cada processo (intimação nova, prazo vencido, acordo atrasado, próxima pesquisa de bens…) e mostra no Painel os processos sem nada agendado.
+- **Busca rápida** (Ctrl+K): processos, intimações, petições, modelos e tarefas num só lugar.
+- **Indicadores**: valor recuperado por mês, acordos e taxa de cumprimento, tempo até o primeiro recebimento, processos por situação e resultado das pesquisas de bens.
 - **Audiências** (dentro do processo): data, hora, tipo, modalidade e link; leitura da intimação do DJEN que designa ou redesigna; Painel e Google Agenda com hora e lembretes; preparação com cálculo para a data; resultado e registro do acordo; carta de preposição e outros modelos.
 
 ## Índices
@@ -87,6 +91,9 @@ O DataJud recebe os dados em lotes e pode atrasar alguns dias. Use como alerta: 
 - `djen.js`: busca de intimações no DJEN.
 - `agenda.js`: painel, processos parados, Google Agenda (.ics) e planilha.
 - `acordos.js`: acordos de parcelamento.
+- `cobranca.js`: simulador de acordo, PIX e QR Code.
+- `passos.js`: sugestões de próximo passo.
+- `indicadores.js`: indicadores da carteira.
 - `termos.js`: Termos de uso e isenção de responsabilidade (aceite obrigatório).
 - `functions/`, `_routes.json`, `aceites.html`: registro central dos aceites (Cloudflare Pages Functions + D1) e página de administração.
 - `indices.json`: variações mensais dos índices (gerado pela rotina).
@@ -102,7 +109,7 @@ Contexto completo, regras de cálculo, decisões e pendências: **[CLAUDE.md](CL
 ```bash
 npm test                     # testes do motor, do leitor e do script do DataJud
 python tests/e2e.py          # teste de ponta a ponta (requer Playwright)
-python -m http.server 8765   # rodar localmente: http://localhost:8765
+python -m http.server 8790   # rodar localmente: http://localhost:8790
 ```
 
 Ao mudar `calc.js`, incremente o `?v=` em `index.html` (cache do navegador).

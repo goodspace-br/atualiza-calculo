@@ -68,9 +68,11 @@ header nav .sep{width:1px;height:22px;background:currentColor;opacity:.25;margin
   <nav aria-label="Menu principal">
     <button class="nv" id="bPainel" data-tela="painel">Painel</button>
     <button class="nv" id="bCarteira" data-tela="carteira">Carteira</button>
+    <button class="nv" id="bIndic" data-tela="indicadores">Indicadores</button>
     <button class="nv" id="bIntim" data-tela="intimacoes">Intimações<span id="intBadge" class="badge" hidden></span></button>
     <button class="nv" id="bModelos" data-tela="modelos">Modelos de petição</button>
     <button class="nv" id="bPerfil" data-tela="perfil">Meus dados</button>
+    <button class="nv" id="bBusca" title="Busca rápida: processos, intimações, petições, modelos e tarefas (Ctrl+K)">Buscar <kbd>Ctrl K</kbd></button>
     <span class="sep" aria-hidden="true"></span>
     <button class="nv" id="bExport" title="Baixa um arquivo com todos os dados deste navegador">Exportar backup</button>
     <label class="nv" for="fImport" style="display:inline-flex;align-items:center" title="Restaura ou junta um backup">Importar backup</label>
@@ -78,6 +80,9 @@ header nav .sep{width:1px;height:22px;background:currentColor;opacity:.25;margin
   </nav>
 </header>
 <div class="banner" id="banner"></div>
+<div id="vizTip" role="tooltip" hidden></div>
+<dialog id="bqDlg" aria-label="Busca rápida"><input id="bqTxt" type="search" autocomplete="off" placeholder="Buscar processo, parte, intimação, petição, modelo, tarefa ou tela…" aria-controls="bqRes"><div id="bqRes" role="listbox"></div>
+<div class="bq-pe hint">↑ ↓ para escolher · Enter para abrir · Esc para fechar</div></dialog>
 <div class="banner" id="bkAviso" hidden></div>
 
 <style>
@@ -145,6 +150,24 @@ label.f textarea{min-height:80px;resize:vertical}
 .lt{list-style:none;margin:0;padding:0}.lt li{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid #e1e5eb;break-inside:avoid}
 .lt .d{font-weight:600;color:#14213d}.lt .t{font-weight:600}.lt .x{font-size:12px;color:#4a5260;margin-top:2px}
 .lt .tag{display:inline-block;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#4a5260;border:1px solid #c8cfd9;border-radius:4px;padding:0 4px;margin-right:6px;vertical-align:1px}
+.sim-out{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;margin-top:8px}.sim-out textarea{width:100%}
+.pix{flex:0 0 220px;text-align:center}.pix-qr svg{display:block;margin:0 auto;border-radius:6px}
+.ps-l{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ps-l:first-of-type{border-top:0}.ps-l .nw{display:flex;gap:6px;flex-wrap:wrap}
+#bqDlg{width:min(700px,94vw);max-height:76vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:inherit;margin:10vh auto auto;overflow:hidden;flex-direction:column}
+#bqDlg[open]{display:flex}#bqDlg::backdrop{background:rgba(0,0,0,.45)}
+#bqTxt{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 16px;font-size:16px;width:100%;background:transparent;color:inherit}#bqTxt:focus{outline:none}
+#bqRes{overflow-y:auto;padding:6px 0;flex:1}.bq-g{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 16px 4px}
+.bq-i{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;padding:7px 16px;cursor:pointer;font:inherit}.bq-i small{display:block;color:var(--muted)}
+.bq-i[aria-selected="true"]{background:var(--soft)}.bq-i mark{background:light-dark(#fff1a8,#5a4d12);color:inherit;border-radius:2px}.bq-pe{border-top:1px solid var(--line);padding:6px 16px;margin:0}
+@media (max-width:1250px){#bBusca kbd{display:none}}
+kbd{font:11px/1 inherit;border:1px solid var(--line);border-radius:4px;padding:2px 4px;margin-left:4px;opacity:.75}
+.ind-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.tile b{display:block;font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}.tile span{color:var(--muted);font-size:13px}
+.viz{width:100%;height:auto;display:block;overflow:visible}.viz text{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}.viz .grid{stroke:var(--line);stroke-width:1}
+.viz .bar{fill:var(--acc)}.viz .hit{fill:transparent;cursor:default}.viz .hit:hover+.bar,.viz g:hover .bar{opacity:.8}.viz .lab{fill:currentColor;font-weight:600}
+.hb{display:grid;grid-template-columns:minmax(120px,34%) 1fr auto;gap:6px 10px;align-items:center;font-size:14px}.hb .tr{height:14px}.hb .fill{height:14px;background:var(--acc);border-radius:0 4px 4px 0;min-width:2px}
+.hb .fill.enc{background:var(--muted);opacity:.55}.hb .v{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#vizTip{position:fixed;z-index:50;pointer-events:none;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:260px}
 .md-int{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
 .kpi b{color:var(--ink);font-size:16px}.kpi.venc{border-color:var(--bad)}.kpi.venc b{color:var(--bad)}.kpi.prox{border-color:var(--warn)}.kpi.prox b{color:var(--warn)}
 .gr{margin:14px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.gr.venc{color:var(--bad)}.gr.prox{color:var(--warn)}
@@ -354,9 +377,12 @@ table.ass td p{text-indent:0;text-align:center}
 <script src="modelos.js?v=20261209a"></script>
 <script src="djen.js?v=20261209a"></script>
 <script src="prazos.js?v=20261206a"></script>
-<script src="agenda.js?v=20261209d"></script>
+<script src="agenda.js?v=20261209e"></script>
 <script src="financeiro.js?v=20261209a"></script>
 <script src="planilha.js?v=20261209a"></script>
+<script src="cobranca.js?v=20261209a"></script>
+<script src="passos.js?v=20261209a"></script>
+<script src="indicadores.js?v=20261209a"></script>
 <script src="acordos.js?v=20261207a"></script>
 <script src="termos.js?v=20261208a"></script>
 <script>
@@ -589,6 +615,173 @@ const diasTxt = (n) => n + (n === 1 ? ' dia' : ' dias');
 // p.tarefas = [{id, descricao, data:'AAAA-MM-DD'|'', feita, feitaEm, criada}]. Tarefas com data vão para o Painel e a agenda.
 const SUG_TAREFAS = ['Reiterar o SISBAJUD', 'Cobrar comprovante do cliente', 'Conferir o pagamento', 'Pedir informações ao cliente', 'Verificar a resposta do ofício', 'Peticionar após o prazo'];
 const ordTarefas = (L) => L.slice().sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999') || String(a.criada || '').localeCompare(String(b.criada || '')));
+// ---------- indicadores da carteira (09/12/2026) ----------
+// Indicadores.resumo: recuperado por mês, acordos, tempo até o 1º recebimento, processos por situação, bens e petições protocoladas.
+// Gráficos: uma série cada (cor de destaque), barras de até 24 px com ponta arredondada, grade fina, dica ao passar o mouse e tabela.
+let indUi = {meses: 12};
+const ymBR = (ym) => { const [y, m] = ym.split('-'); return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+m - 1] + '/' + y.slice(2); };
+const pctTxt = (v) => v == null ? '—' : Math.round(v * 100) + '%';
+function graficoColunas(dados, fmt, titulo, inteiro) {
+  const W = 640, H = 210, L = 56, R = 8, T = 18, B = 26, n = dados.length, max = Math.max(0, ...dados.map((d) => d.valor));
+  const passo = (() => { if (!max) return 1; const e = Math.pow(10, Math.floor(Math.log10(max / 4))); const k = [1, 2, 2.5, 5, 10].map((x) => x * e).find((x) => max / x <= 4) || 10 * e; return inteiro ? Math.max(1, Math.ceil(k)) : k; })();
+  const topo = Math.max(passo, Math.ceil(max / passo) * passo), y = (v) => T + (H - T - B) * (1 - v / topo), banda = (W - L - R) / n, bw = Math.min(24, banda * 0.6);
+  let g = '';
+  for (let v = 0; v <= topo + 1e-9; v += passo) g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + esc(fmt(v, true)) + '</text>';
+  const iMax = dados.reduce((m, d, i) => d.valor > dados[m].valor ? i : m, 0);
+  dados.forEach((d, i) => {
+    const cx = L + banda * i + banda / 2, x = cx - bw / 2, h = y(0) - y(d.valor), r = Math.min(4, h / 2);
+    const path = h > 0 ? 'M' + x + ',' + y(0) + 'V' + (y(d.valor) + r) + 'q0,-' + r + ' ' + r + ',-' + r + 'H' + (x + bw - r) + 'q' + r + ',0 ' + r + ',' + r + 'V' + y(0) + 'Z' : '';
+    g += '<g><rect class="hit" x="' + (L + banda * i) + '" y="' + T + '" width="' + banda + '" height="' + (H - T - B) + '" data-tip="' + esc('<b>' + esc(ymBR(d.ym)) + '</b><br>' + esc(fmt(d.valor)) + (d.qtd != null && d.qtd !== d.valor ? ' · ' + d.qtd + ' lançamento(s)' : '')) + '"/>' +
+      (path ? '<path class="bar" d="' + path + '"/>' : '') +
+      ((n <= 12 || i % 2 === 0) ? '<text x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle">' + ymBR(d.ym) + '</text>' : '') +
+      (i === iMax && d.valor > 0 ? '<text class="lab" x="' + cx + '" y="' + (y(d.valor) - 5) + '" text-anchor="middle">' + esc(fmt(d.valor)) + '</text>' : '') + '</g>';
+  });
+  g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" style="stroke:var(--muted);opacity:.5"/>';
+  return '<svg class="viz" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(titulo) + '">' + g + '</svg>' +
+    '<details class="noprint"><summary class="hint">Ver em tabela</summary><table class="tbl"><thead><tr><th>Mês</th><th class="num">Valor</th></tr></thead><tbody>' +
+    dados.map((d) => '<tr><td>' + ymBR(d.ym) + '</td><td class="num">' + esc(fmt(d.valor)) + '</td></tr>').join('') + '</tbody></table></details>';
+}
+function barrasH(linhas) {
+  const max = Math.max(1, ...linhas.map((l) => l.valor));
+  return '<div class="hb">' + linhas.map((l) => '<div>' + esc(l.rotulo) + '</div><div class="tr"><div class="fill' + (l.apagado ? ' enc' : '') + '" style="width:' + (100 * l.valor / max).toFixed(1) + '%" data-tip="' + esc('<b>' + esc(l.rotulo) + '</b><br>' + esc(l.dica || l.txt)) + '"></div></div><div class="v">' + esc(l.txt) + '</div>').join('') + '</div>';
+}
+function telaIndicadores() {
+  const n = indUi.meses, r = Indicadores.resumo(db.processos, hoje(), n), a = r.acordos;
+  const tile = (v, t, sub) => '<div class="tile"><b>' + v + '</b><span>' + t + '</span>' + (sub ? '<div class="hint" style="margin:4px 0 0">' + sub + '</div>' : '') + '</div>';
+  const brlC = (v, eixo) => eixo && !v ? 'R$ 0' : eixo && v >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' mil' : brl(v);
+  const pets = r.peticoes.reduce((s, x) => s + x.valor, 0);
+  $('#main').innerHTML = '<div class="titulo"><h2>Indicadores da carteira</h2><label class="chk" style="margin-left:auto">Período <select id="indMeses">' +
+    [6, 12, 24].map((k) => '<option value="' + k + '"' + (k === n ? ' selected' : '') + '>últimos ' + k + ' meses</option>').join('') + '</select></label></div>' +
+    '<div class="ind-tiles">' +
+    tile(brl(r.totalRecuperado), 'recuperado nos últimos ' + n + ' meses', 'Recebimentos do Financeiro e parcelas de acordo pagas.') +
+    tile(String(r.ativos), 'processos em andamento', r.total - r.ativos ? (r.total - r.ativos) + ' encerrado(s)' : '') +
+    tile(String(a.total), 'acordos', a.cumprimento + ' em cumprimento' + (a.emAtraso ? ' (' + a.emAtraso + ' com atraso)' : '') + ' · ' + a.quitado + ' quitado(s) · ' + a.descumprido + ' descumprido(s)') +
+    tile(pctTxt(a.taxa), 'taxa de cumprimento dos acordos', 'Quitados ÷ (quitados + descumpridos).' + (a.taxaParcelas != null ? ' Parcelas vencidas pagas: ' + pctTxt(a.taxaParcelas) + '.' : '')) +
+    tile(r.tempo.n ? r.tempo.mediana + ' dias' : '—', 'até o 1º recebimento (mediana)', r.tempo.n ? 'Do cadastro no Nexo ao primeiro valor recebido; ' + r.tempo.n + ' processo(s); média de ' + r.tempo.media + ' dias.' : 'Nenhum processo com recebimento.') +
+    tile(pctTxt(r.bens.taxa), 'pesquisas de bens positivas', r.bens.respondidas ? r.bens.positivas + ' de ' + r.bens.respondidas + ' com resposta (positiva ou parcial).' : 'Nenhuma pesquisa com resposta registrada.') +
+    '</div>' +
+    '<div class="card"><h3>Recuperado por mês</h3>' + graficoColunas(r.recuperado, brlC, 'Recuperado por mês') + '<p class="hint">Valores nominais, pela data do recebimento. Lançamentos do Financeiro ligados a uma parcela de acordo não contam duas vezes.</p></div>' +
+    '<div class="card"><h3>Petições protocoladas por mês</h3>' + (pets ? graficoColunas(r.peticoes, (v) => String(Math.round(v)), 'Petições protocoladas por mês', true) : '<p class="vazio">Nenhuma petição marcada como protocolada no período.</p>') +
+    '<p class="hint">Conta as petições do Nexo marcadas como protocoladas, pela data informada.</p></div>' +
+    '<div class="card"><h3>Processos por situação</h3>' + (r.fases.length ? barrasH(r.fases.map((f) => ({rotulo: f.fase, valor: f.qtd, txt: String(f.qtd), apagado: f.encerrado, dica: f.qtd + ' processo(s)' + (f.encerrado ? ' · encerrado' : '')}))) : '<p class="vazio">Nenhum processo.</p>') + '</div>' +
+    '<div class="card"><h3>Pesquisa de bens por sistema</h3>' + (r.bens.porSistema.length ? barrasH(r.bens.porSistema.map((b) => ({rotulo: b.sistema, valor: b.taxa * 100, txt: pctTxt(b.taxa) + ' (' + b.positivas + '/' + b.respondidas + ')',
+      dica: b.positivas + ' positiva(s) de ' + b.respondidas + ' com resposta' + (b.valor ? ' · ' + brl(b.valor) + ' encontrados' : '')}))) + '<p class="hint">Taxa de respostas positivas ou parciais entre as pesquisas com resposta; requeridas e aguardando ficam de fora.</p>'
+      : '<p class="vazio">Nenhuma pesquisa de bens com resposta registrada.</p>') + '</div>';
+  $('#indMeses').onchange = (e) => { indUi.meses = +e.target.value; telaIndicadores(); };
+}
+document.addEventListener('mouseover', (e) => {
+  const t = e.target.closest && e.target.closest('[data-tip]'), tip = $('#vizTip'); if (!tip) return;
+  if (!t) { tip.hidden = true; return; }
+  tip.innerHTML = t.dataset.tip; tip.hidden = false;
+  const b = t.getBoundingClientRect(), w = tip.offsetWidth;
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2)) + 'px'; tip.style.top = Math.max(8, b.top - tip.offsetHeight - 8) + 'px';
+});
+
+// ---------- busca rápida (Ctrl+K, 09/12/2026) ----------
+// Procura em processos (número, partes, situação, anotações), tarefas em aberto, petições, intimações, modelos e telas.
+// Todos os termos precisam aparecer (sem acento, sem maiúsculas); 4+ algarismos também casam com o número sem pontuação.
+const semAc = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const TELAS_BUSCA = [['painel', 'Painel'], ['carteira', 'Carteira'], ['intimacoes', 'Intimações'], ['modelos', 'Modelos de petição'], ['perfil', 'Meus dados'],
+  ['indicadores', 'Indicadores da carteira'], ['prestacao', 'Prestação de contas'], ['importar', 'Cadastro por planilha'], ['termos', 'Termos de uso']];
+let bq = {res: [], sel: 0};
+function buscaRapida(q) {
+  const termos = semAc(q).trim().split(/\s+/).filter(Boolean), dq = soDig(q);
+  const casa = (...t) => { const s = semAc(t.join(' ')); return (termos.length && termos.every((w) => s.includes(w))) || (dq.length >= 4 && t.some((x) => soDig(x).includes(dq))); };
+  const out = [], lim = 6, grupo = (nome, itens) => itens.slice(0, lim).forEach((x) => out.push(Object.assign({grupo: nome}, x)));
+  const nomeP = (p) => (p.numero || 'Sem número') + (p.passivo ? ' · ' + p.passivo : '');
+  grupo('Telas', TELAS_BUSCA.filter(([, t]) => !termos.length || casa(t)).map(([k, t]) => ({titulo: t, sub: '', ir: () => { tela = k; atual = null; render(); }})));
+  if (!termos.length && !dq) return out;
+  grupo('Processos', db.processos.filter((p) => casa(p.numero, p.ativo, p.passivo, p.fase, p.anotacoes)).map((p) => ({titulo: nomeP(p), sub: [p.fase, p.ativo].filter(Boolean).join(' · '), ir: () => abrirP(p, 'processo')})));
+  const tar = []; db.processos.forEach((p) => (p.tarefas || []).filter((t) => !t.feita && casa(t.descricao, p.numero, p.passivo)).forEach((t) => tar.push({titulo: t.descricao, sub: nomeP(p) + (t.data ? ' · ' + dBR(t.data) : ''), ir: () => abrirP(p, 'processo')})));
+  grupo('Tarefas', tar);
+  const pet = []; db.processos.forEach((p) => (p.peticoes || []).filter((x) => casa(x.titulo, p.numero, p.passivo)).forEach((x) => pet.push({titulo: x.titulo || 'Petição', sub: nomeP(p) + ' · ' + (x.status === 'protocolada' ? 'protocolada' : 'rascunho') + ' · ' + dBR(x.atualizada || x.criada), ir: () => { abrirP(p, 'peticoes', {modo: 'editar', id: x.id}); }})));
+  grupo('Petições', pet.sort((a, b) => b.sub.localeCompare(a.sub)));
+  grupo('Intimações', db.djen.itens.filter((x) => casa(x.mascara || x.processo, x.tipo, x.documento, x.orgao, x.texto)).sort((a, b) => (b.data || '').localeCompare(a.data || '')).map((x) => {
+    const p = db.processos.find((y) => soDig(y.numero) === x.processo);
+    return {titulo: dBR(x.data) + ' · ' + (x.documento || x.tipo || 'Intimação') + (x.lida ? '' : ' · nova'), sub: (x.mascara || x.processo || '') + ' — ' + trechoBusca(x.texto, termos), ir: () => p ? abrirP(p, 'intimacoes') : (tela = 'intimacoes', atual = null, render())};
+  }));
+  grupo('Modelos', todosModelos().filter((m) => casa(m.titulo, m.categoria, m.descricao)).sort((a, b) => casa(b.titulo) - casa(a.titulo)).map((m) => ({titulo: m.titulo, sub: m.categoria || '', ir: () => { tela = 'modelos'; atual = null; modUi = {modo: 'editar', id: m.id}; render(); }})));
+  return out;
+}
+function trechoBusca(txt, termos) {
+  const t = String(txt || '').replace(/\s+/g, ' '), s = semAc(t), i = termos.length ? s.indexOf(termos[0]) : -1;
+  return i < 0 ? t.slice(0, 90) : (i > 40 ? '…' : '') + t.slice(Math.max(0, i - 40), i + 70) + '…';
+}
+function abrirP(p, a, pu) { atual = p.id; tela = null; aba = a; petUi = pu || {modo: 'lista'}; render(); }
+function marcaBusca(txt, q) {
+  let h = esc(txt); semAc(q).trim().split(/\s+/).filter((w) => w.length > 1).forEach((w) => {
+    const s = semAc(txt), i = s.indexOf(w); if (i < 0) return;
+    const orig = txt.slice(i, i + w.length); h = h.replace(esc(orig), '<mark>' + esc(orig) + '</mark>');
+  });
+  return h;
+}
+function desenhaBusca() {
+  const q = $('#bqTxt').value; let g = '';
+  $('#bqRes').innerHTML = bq.res.length ? bq.res.map((r, i) => (r.grupo !== g ? '<div class="bq-g">' + esc(g = r.grupo) + '</div>' : '') +
+    '<button class="bq-i" role="option" data-bqi="' + i + '" aria-selected="' + (i === bq.sel) + '">' + marcaBusca(r.titulo, q) + (r.sub ? '<small>' + marcaBusca(r.sub, q) + '</small>' : '') + '</button>').join('')
+    : '<p class="vazio" style="padding:8px 16px">Nada encontrado.</p>';
+  const s = $('#bqRes [aria-selected="true"]'); if (s) s.scrollIntoView({block: 'nearest'});
+}
+function abrirBusca() {
+  const d = $('#bqDlg'); if (d.open) return;
+  $('#bqTxt').value = ''; bq = {res: buscaRapida(''), sel: 0}; d.showModal(); desenhaBusca(); $('#bqTxt').focus();
+}
+function escolherBusca(i) { const r = bq.res[i]; if (!r) return; $('#bqDlg').close(); r.ir(); window.scrollTo(0, 0); }
+$('#bBusca').onclick = abrirBusca;
+$('#bqTxt').oninput = () => { bq = {res: buscaRapida($('#bqTxt').value), sel: 0}; desenhaBusca(); };
+$('#bqTxt').onkeydown = (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = bq.res.length; if (n) { bq.sel = (bq.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; desenhaBusca(); } }
+  else if (e.key === 'Enter') { e.preventDefault(); escolherBusca(bq.sel); }
+};
+$('#bqRes').onclick = (e) => { const b = e.target.closest('[data-bqi]'); if (b) escolherBusca(+b.dataset.bqi); };
+$('#bqDlg').onclick = (e) => { if (e.target.id === 'bqDlg') $('#bqDlg').close(); };
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { if (document.querySelector('.termos-fundo')) return; e.preventDefault(); abrirBusca(); }
+});
+
+// ---------- próximo passo (09/12/2026) ----------
+// Passos.sugerir aplica regras sobre os dados do processo; o usuário abre a seção/modelo, transforma em tarefa ou ignora por 30 dias
+// (p.passosIgn = {chave: 'AAAA-MM-DD'}).
+const ctxPassos = () => ({hoje: hoje(), itens: db.djen.itens, diasParado: cfg().diasParado, ultimaMov: (x) => Agenda.ultimaMov(x, db.djen.itens)});
+const passosDe = (p) => Passos.sugerir(p, ctxPassos());
+const PRIO_CLS = {1: 'venc', 2: 'prox', 3: ''};
+function botoesPasso(p, x, abrir) {
+  const k = esc(p.id + '|' + x.chave);
+  return '<span class="nw">' + (abrir ? '<button class="btn sm pri" data-psir="' + k + '">' + (x.modelo ? 'Fazer a petição' : 'Abrir') + '</button>' : x.modelo ? '<button class="btn sm pri" data-psir="' + k + '">Fazer a petição</button>' : x.aba !== 'processo' ? '<button class="btn sm" data-psir="' + k + '">Ir</button>' : '') +
+    '<button class="btn sm" data-pstar="' + k + '" title="Cria uma tarefa para hoje com este passo">Virar tarefa</button><button class="btn sm" data-psign="' + k + '" title="Some daqui por 30 dias">Ignorar 30 dias</button></span>';
+}
+function cartaoPassos(p) {
+  const L = passosDe(p);
+  if (!L.length) return '';
+  return '<div class="card passos"><h3>Próximo passo</h3>' + L.map((x, i) => '<div class="ps-l' + (i ? '' : ' ps-1') + '"><div style="flex:1;min-width:220px"><b class="' + (PRIO_CLS[x.prio] ? 'pz ' + PRIO_CLS[x.prio] : '') + '">' + esc(x.titulo) + '</b>' +
+    (x.detalhe ? '<div class="hint" style="margin:0">' + esc(x.detalhe) + '</div>' : '') + '</div>' + botoesPasso(p, x, false) + '</div>').join('') +
+    '<p class="hint">Sugestões a partir do que está registrado no Nexo (intimações, prazo, audiências, acordo, cálculo, bens). Confira nos autos antes de agir.</p></div>';
+}
+function painelPassosHtml() {
+  const r = Passos.carteira(db.processos, ctxPassos());
+  if (!r.lista.length && !r.esquecidos.length) return '';
+  const lin = (x) => { const s = x.passos[0]; return '<tr><td><b class="' + (PRIO_CLS[s.prio] ? 'pz ' + PRIO_CLS[s.prio] : '') + '">' + esc(s.titulo) + '</b>' + (x.passos.length > 1 ? ' <span class="hint">+' + (x.passos.length - 1) + '</span>' : '') +
+    '<div class="hint" style="margin:0">' + esc(x.p.numero || 'Sem número') + (x.p.passivo ? ' · ' + esc(x.p.passivo) : '') + '</div></td><td class="num">' + botoesPasso(x.p, s, true) + '</td></tr>'; };
+  const N = 8;
+  return '<div class="card"><h3>Próximos passos (' + r.lista.length + ')</h3>' +
+    (r.lista.length ? '<div class="scroll"><table class="tbl"><tbody>' + r.lista.slice(0, N).map(lin).join('') + '</tbody></table></div>' +
+      (r.lista.length > N ? '<details><summary class="gr">Ver mais ' + (r.lista.length - N) + '</summary><div class="scroll"><table class="tbl"><tbody>' + r.lista.slice(N).map(lin).join('') + '</tbody></table></div></details>' : '')
+      : '<p class="vazio">Nenhum passo sugerido.</p>') +
+    (r.esquecidos.length ? '<details style="margin-top:8px"><summary class="gr">Sem nada agendado (' + r.esquecidos.length + ')</summary><p class="hint" style="margin:4px 0">Processos em andamento sem prazo, tarefa, audiência ou acordo em curso.</p><div class="md-int">' +
+      r.esquecidos.map((p) => '<button class="btn sm" data-pnabrir="' + esc(p.id) + '" data-pnaba="processo">' + esc(p.numero || 'Sem número') + '</button>').join('') + '</div></details>' : '') + '</div>';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-psir],[data-pstar],[data-psign]'); if (!b) return;
+  const [pid, chave] = (b.dataset.psir || b.dataset.pstar || b.dataset.psign).split('|');
+  const p = db.processos.find((x) => x.id === pid); if (!p) return;
+  const x = passosDe(p).find((y) => y.chave === chave); if (!x) return render();
+  if (b.dataset.pstar != null) { novaTarefa(p, x.titulo, hoje()); p.passosIgn = Object.assign(p.passosIgn || {}, {[chave]: somaDias(hoje(), 30)}); salvar(); render(); return; }
+  if (b.dataset.psign != null) { p.passosIgn = Object.assign(p.passosIgn || {}, {[chave]: somaDias(hoje(), 30)}); salvar(); render(); return; }
+  atual = p.id; tela = null;
+  if (x.modelo) return irPeticao(p, x.modelo);
+  petUi = {modo: 'lista'}; aba = x.aba; render(); window.scrollTo(0, 0);
+});
+
 function novaTarefa(p, descricao, data) {
   const t = {id: 't' + uid(), descricao: String(descricao || '').trim(), data: data || '', feita: false, feitaEm: '', criada: hoje()};
   if (!t.descricao) return null;
@@ -695,7 +888,7 @@ function telaPainel() {
     '<div class="titulo"><h2>Painel</h2><span class="hint" style="margin:0">' + esc(typeof Peticoes !== 'undefined' ? Peticoes.dataExtenso(hoje()) : dBR(hoje())) + '</span></div>' +
     '<div class="kpis">' + chip(g.vencidos.length, 'vencido(s)', 'venc') + chip(g.hoje.length, 'para hoje', 'prox') + chip(g.proximos.length, 'nos próximos ' + c.janela + ' dias', 'prox') + chip(par.length, 'processo(s) parado(s)', 'prox') + (risco.length ? chip(risco.length, 'em risco de prescrição', 'venc') : '') +
     '<button class="btn sm" id="bIrCarteira" style="margin-left:auto">Carteira e relatório →</button></div>' +
-    meuDiaHtml(g) +
+    meuDiaHtml(g) + painelPassosHtml() +
     (risco.length ? '<div class="card"><h3>Prescrição intercorrente</h3><div class="scroll"><table class="tbl"><tbody>' + risco.map((x) =>
       '<tr><td class="nw"><b>' + dBR(x.r.limite) + '</b><div class="hint" style="margin:0">' + (x.dias < 0 ? '<span class="pz venc">data já passou</span>' : 'em ' + diasTxt(x.dias)) + '</div></td>' +
       '<td><b>' + esc(x.p.numero || 'Sem número') + '</b> · ' + esc(x.p.fase || '') + '<div class="hint" style="margin:0">' + esc(x.p.passivo || '') + ' · termo inicial ' + dBR(x.r.termo) + '</div></td>' +
@@ -978,6 +1171,119 @@ function telaImportar() {
   };
 }
 
+// ---------- simulador de acordo, mensagem e PIX (09/12/2026) ----------
+// Base = último cálculo salvo (ou o de hoje, sem salvar). Proposta -> mensagem (WhatsApp / e-mail / copiar), PIX copia e cola
+// com QR Code (Cobranca.pix / Cobranca.qrSvg, tudo no navegador) e "Registrar como acordo". p.contato = {telefone, email};
+// p.propostas = [{em, canal, total, desconto, entrada, n, parcela, validade}]. perfil.pix = {chave, nome, cidade}; perfil.msgProposta.
+let simUi = {pid: null};
+function limitesDe(p) { const c = Peticoes.clienteDe(p, db.perfil) || {}; return {descVista: c.limDescVista, descParcelado: c.limDescParcelado, maxParcelas: c.limMaxParcelas, entradaMin: c.limEntradaMin}; }
+function estadoSim(p) {
+  if (simUi.pid !== p.id) {
+    const u = p.historico[p.historico.length - 1];
+    simUi = {pid: p.id, base: u ? u.total : '', dataBase: u ? u.dataCalculo : '', origemBase: u ? 'salvo' : '', desconto: '', entrada: '', n: 0,
+      dataEntrada: somaDias(hoje(), 3), primeira: somaDias(hoje(), 30), validade: somaDias(hoje(), 7), msg: null, aberto: false};
+  }
+  return simUi;
+}
+function pixCfg() { return Object.assign({chave: '', nome: '', cidade: ''}, db.perfil.pix || {}); }
+function cartaoPixHtml() {
+  const x = pixCfg(), pf = db.perfil;
+  return '<div class="card"><h3>Acordos: PIX e mensagem ao devedor</h3><p class="hint" style="margin-top:0">Usados pelo simulador de acordo (seção Acordo de cada processo). O PIX "copia e cola" e o QR Code são gerados aqui no navegador, no padrão do Banco Central, com o valor da entrada ou do pagamento à vista.</p><div class="grid">' +
+    campo('Chave PIX que recebe os acordos', '<input data-pix="chave" value="' + esc(x.chave) + '" placeholder="CPF/CNPJ, e-mail, +55 telefone ou chave aleatória">', 'Telefone: escreva com +55 e DDD. Confira de quem é a conta (do cliente ou do escritório, conforme o contrato).') +
+    campo('Nome do recebedor', '<input data-pix="nome" value="' + esc(x.nome) + '" placeholder="Como no banco">') +
+    campo('Cidade do recebedor', '<input data-pix="cidade" value="' + esc(x.cidade || pf.cidade || '') + '">') + '</div>' +
+    '<div style="margin-top:12px">' + campo('Modelo da mensagem de proposta', '<textarea data-pf="msgProposta" rows="7">' + esc(pf.msgProposta || Cobranca.MSG_PADRAO) + '</textarea>',
+      'Campos: {nome} (parte), {advogado}, {credor}, {processo}, {data_calculo}, {debito}, {proposta}, {validade}, {pix_texto}. <button class="btn sm" type="button" id="bMsgPadrao">Voltar ao texto padrão</button>') + '</div></div>';
+}
+document.addEventListener('input', (e) => { const el = e.target.closest('[data-pix]'); if (!el) return; db.perfil.pix = Object.assign(pixCfg(), {[el.dataset.pix]: el.value}); salvar(); });
+document.addEventListener('click', (e) => { if (e.target.id === 'bMsgPadrao') { db.perfil.msgProposta = ''; salvar(); render(); } });
+function calcSim(p) {
+  const st = estadoSim(p);
+  return Cobranca.simular({base: st.base, desconto: st.desconto, entrada: st.entrada, n: st.n, dataEntrada: st.dataEntrada, primeira: st.primeira});
+}
+function msgSim(p, sm, codigoPix) {
+  const st = estadoSim(p), adv = advPadrao();
+  return Cobranca.mensagem(db.perfil.msgProposta || Cobranca.MSG_PADRAO, {
+    nome: (p.passivo || '').split(/\s+e\s+/)[0], advogado: adv ? adv.nome + (adv.oab ? ' (OAB/' + (adv.uf || 'SC') + ' ' + adv.oab + ')' : '') : '', credor: p.ativo || 'credor',
+    processo: p.numero || '', data_calculo: dBR(st.dataBase), debito: brl(sm.base), proposta: Cobranca.textoProposta(sm), validade: dBR(st.validade),
+    pix_texto: codigoPix ? 'Para pagar ' + (sm.aVista ? 'à vista' : 'a entrada') + ' (' + brl(sm.parcelas[0].valor) + '), use o PIX copia e cola: ' + codigoPix : ''});
+}
+function pixSim(p, sm) {
+  const x = pixCfg();
+  if (!x.chave || !sm.parcelas.length || !(sm.parcelas[0].valor > 0) || !sm.parcelas[0].entrada) return {codigo: '', erro: x.chave ? '' : 'sem chave'};
+  try { return {codigo: Cobranca.pix({chave: x.chave, nome: x.nome || (db.perfil.clientes[0] || {}).nome, cidade: x.cidade || db.perfil.cidade, valor: sm.parcelas[0].valor, txid: 'P' + soDig(p.numero).slice(-20)})}; }
+  catch (e) { return {codigo: '', erro: e.message}; }
+}
+function cartaoSimulador(p, emCurso) {
+  const st = estadoSim(p), sm = calcSim(p), lim = limitesDe(p), av = Cobranca.conferirLimites(sm, lim), px = pixSim(p, sm);
+  const ct = p.contato || {}, msg = st.msg != null ? st.msg : msgSim(p, sm, px.codigo);
+  const temLim = Object.values(lim).some((v) => String(v || '').trim());
+  return '<div class="card sim"><details' + (st.aberto || !emCurso ? ' open' : '') + ' id="simDet"><summary><h3 style="display:inline">Simular proposta de acordo</h3></summary>' +
+    '<div class="grid" style="margin-top:10px">' +
+    campo('Débito atualizado (base)', '<input id="smBase" inputmode="decimal" value="' + esc(st.base === '' ? '' : Number(st.base).toFixed(2).replace('.', ',')) + '">',
+      (st.dataBase ? (st.origemBase === 'hoje' ? 'Calculado para ' : 'Último cálculo salvo, de ') + dBR(st.dataBase) + '. ' : 'Sem cálculo salvo: informe ou calcule. ') + '<button class="btn sm" type="button" id="smHoje">Calcular para hoje</button>') +
+    campo('Desconto (%)', '<input id="smDesc" inputmode="decimal" value="' + esc(st.desconto) + '" placeholder="0">') +
+    campo('Forma', '<select id="smN"><option value="0"' + (+st.n === 0 ? ' selected' : '') + '>À vista</option>' + Array.from({length: 60}, (_, k) => k + 1).map((k) => '<option value="' + k + '"' + (+st.n === k ? ' selected' : '') + '>' + (k === 1 ? 'Entrada + 1 parcela' : 'Entrada + ' + k + ' parcelas') + '</option>').join('') + '</select>') +
+    '</div><div class="grid" style="margin-top:12px">' +
+    (+st.n ? campo('Entrada (R$)', '<input id="smEnt" inputmode="decimal" value="' + esc(st.entrada) + '" placeholder="0">') : '') +
+    campo(+st.n ? 'Vencimento da entrada' : 'Pagamento até', '<input type="date" id="smEntD" value="' + esc(st.dataEntrada) + '">') +
+    (+st.n ? campo('1ª parcela', '<input type="date" id="smPri" value="' + esc(st.primeira) + '">') : '') +
+    campo('Proposta válida até', '<input type="date" id="smVal" value="' + esc(st.validade) + '">') + '</div>' +
+    (sm.total ? '<div class="kpis" style="margin-top:12px"><span class="kpi"><b>' + brl(sm.total) + '</b> acordo</span>' + (sm.economia ? '<span class="kpi"><b>' + brl(sm.economia) + '</b> de desconto</span>' : '') +
+      (sm.aVista ? '' : (sm.entrada ? '<span class="kpi"><b>' + brl(sm.entrada) + '</b> entrada</span>' : '') + '<span class="kpi"><b>' + sm.n + '× ' + brl(sm.parcela) + '</b>' + (sm.ultima !== sm.parcela ? ' (última ' + brl(sm.ultima) + ')' : '') + '</span>') + '</div>' : '') +
+    (av.length ? '<div class="aviso"><b>Fora dos limites do cliente:</b> ' + av.map(esc).join(' ') + '</div>' : sm.total && temLim ? '<p class="hint pz ok">Dentro dos limites autorizados pelo cliente.</p>' : sm.total ? '<p class="hint">Cadastre os limites autorizados pelo cliente em <button class="btn sm" data-irperfil="1">Meus dados</button> para o Nexo conferir a proposta.</p>' : '') +
+    (sm.total ? '<div class="grid" style="margin-top:12px">' + campo('WhatsApp do devedor', '<input id="smTel" value="' + esc(ct.telefone || '') + '" placeholder="(48) 99999-0000">') +
+      campo('E-mail do devedor', '<input id="smMail" value="' + esc(ct.email || '') + '">') + '</div>' +
+      '<div class="sim-out"><div style="flex:1 1 320px">' + campo('Mensagem (pode editar)', '<textarea id="smMsg" rows="9">' + esc(msg) + '</textarea>') +
+      (st.msg != null ? '<button class="btn sm" type="button" id="smMsgRef">Refazer a mensagem com os valores atuais</button>' : '') +
+      '<div class="row"><button class="btn pri" id="smWhats"' + (ct.telefone ? '' : ' disabled title="Informe o WhatsApp do devedor"') + '>Abrir no WhatsApp</button><button class="btn" id="smMail2"' + (ct.email ? '' : ' disabled title="Informe o e-mail do devedor"') + '>Enviar por e-mail</button>' +
+      '<button class="btn" id="smCopiar">Copiar mensagem</button><button class="btn" id="smAcordo">Registrar como acordo</button></div></div>' +
+      (px.codigo ? '<div class="pix"><div class="pix-qr">' + Cobranca.qrSvg(px.codigo, 200) + '</div><div class="hint" style="margin:4px 0">PIX de ' + brl(sm.parcelas[0].valor) + ' para ' + esc(pixCfg().nome || 'o recebedor') + '</div><button class="btn sm" id="smPix">Copiar código PIX</button></div>'
+        : '<div class="pix hint">' + (px.erro === 'sem chave' ? 'Para incluir o PIX, cadastre a chave em <button class="btn sm" data-irperfil="1">Meus dados</button>.' : px.erro ? 'PIX: ' + esc(px.erro) : '') + '</div>') + '</div>' +
+      ((p.propostas || []).length ? '<details style="margin-top:8px"><summary>Propostas enviadas (' + p.propostas.length + ')</summary><ul style="margin:6px 0">' + p.propostas.slice().reverse().map((x) => '<li>' + dBR(x.em) + ' · ' + esc(x.canal) + ' · ' + brl(x.total) + (x.n ? ' (' + (x.entrada ? 'entrada ' + brl(x.entrada) + ' + ' : '') + x.n + '× ' + brl(x.parcela) + ')' : ' à vista') + ' · válida até ' + dBR(x.validade) + '</li>').join('') + '</ul></details>' : '')
+      : '') +
+    '</details></div>';
+}
+function ligarSimulador(p) {
+  const det = $('#simDet'); if (!det) return;
+  const st = estadoSim(p);
+  det.ontoggle = () => { st.aberto = det.open; };
+  const re = () => { st.aberto = true; const y = window.scrollY; render(); window.scrollTo(0, y); };
+  const num = (v) => { const n = Cobranca.num(v); return n === null ? '' : n; };
+  $('#smBase').onchange = (e) => { st.base = num(e.target.value); st.origemBase = 'manual'; st.dataBase = st.dataBase || hoje(); st.msg = null; re(); };
+  $('#smDesc').onchange = (e) => { st.desconto = e.target.value; st.msg = null; re(); };
+  $('#smN').onchange = (e) => { st.n = +e.target.value; st.msg = null; re(); };
+  const en = $('#smEnt'); if (en) en.onchange = () => { st.entrada = en.value; st.msg = null; re(); };
+  [['#smEntD', 'dataEntrada'], ['#smPri', 'primeira'], ['#smVal', 'validade']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { st[k] = el.value; st.msg = null; re(); }; });
+  $('#smHoje').onclick = () => {
+    const er = validar(p); if (er.length) return alert('Para calcular, complete na aba Cálculo:\n- ' + er.join('\n- '));
+    try { const r = Calc.calcular(critParaCalc(p), hoje(), indices); st.base = r.totais.total; st.dataBase = hoje(); st.origemBase = 'hoje'; st.msg = null; re(); } catch (e) { alert('Erro no cálculo: ' + e.message); }
+  };
+  if (!$('#smMsg')) return;
+  const sm = calcSim(p), px = pixSim(p, sm);
+  p.contato = p.contato || {};
+  $('#smTel').onchange = (e) => { p.contato.telefone = e.target.value.trim(); salvar(); re(); };
+  $('#smMail').onchange = (e) => { p.contato.email = e.target.value.trim(); salvar(); re(); };
+  $('#smMsg').oninput = (e) => { st.msg = e.target.value; };
+  const rf = $('#smMsgRef'); if (rf) rf.onclick = () => { st.msg = null; re(); };
+  const texto = () => $('#smMsg').value;
+  const registrar = (canal) => {
+    (p.propostas = p.propostas || []).push({em: hoje(), canal, total: sm.total, desconto: sm.desconto, entrada: sm.aVista ? 0 : sm.entrada, n: sm.n, parcela: sm.parcela, validade: st.validade});
+    salvar();
+  };
+  $('#smWhats').onclick = () => { window.open(Cobranca.linkWhats(p.contato.telefone, texto()), '_blank', 'noopener'); registrar('WhatsApp'); re(); };
+  $('#smMail2').onclick = () => { location.href = Cobranca.linkEmail(p.contato.email, 'Proposta de acordo — processo ' + (p.numero || ''), texto()); registrar('e-mail'); re(); };
+  $('#smCopiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(texto()); } catch (e) { prompt('Copie a mensagem:', texto()); }
+    if (confirm('Mensagem copiada. Registrar esta proposta como enviada hoje?')) { registrar('copiada'); re(); }
+  };
+  const bp = $('#smPix'); if (bp) bp.onclick = async () => { try { await navigator.clipboard.writeText(px.codigo); bp.textContent = 'Código PIX copiado ✓'; } catch (e) { prompt('Copie o código PIX:', px.codigo); } };
+  $('#smAcordo').onclick = () => {
+    acUi = {novo: true, data: hoje(), pre: {total: sm.total, entrada: sm.entrada, dataEntrada: sm.entrada ? st.dataEntrada : '', n: sm.n, parcela: sm.n ? sm.parcela : 0, primeira: sm.n ? st.primeira : ''}};
+    render(); const f = $('#naData'); if (f) f.scrollIntoView({block: 'center'});
+  };
+}
+
 // ---------- linha do tempo do processo (09/12/2026) ----------
 const TIPOS_LT = {intimacao: 'Intimações', peticao: 'Petições', calculo: 'Cálculos', bens: 'Bens', acordo: 'Acordo', audiencia: 'Audiências', financeiro: 'Financeiro', tarefa: 'Tarefas', processo: 'Processo'};
 const TAG_LT = {intimacao: 'Intimação', peticao: 'Petição', calculo: 'Cálculo', bens: 'Bens', acordo: 'Acordo', audiencia: 'Audiência', financeiro: 'Financeiro', tarefa: 'Tarefa', processo: 'Processo'};
@@ -1092,6 +1398,7 @@ function render() {
   const p = proc();
   if (tela === 'carteira') return telaCarteira();
   if (tela === 'prestacao') return telaPrestacao();
+  if (tela === 'indicadores') return telaIndicadores();
   if (tela === 'importar') return telaImportar();
   if (!p && db.processos.length && temAgenda()) return telaPainel();
   if (!p) {
@@ -1139,7 +1446,7 @@ function telaProcesso(p) {
     campo('Do que é o prazo', '<input id="pzDesc" value="' + esc((p.prazo || {}).descricao) + '" placeholder="Ex.: Manifestar sobre a impugnação">') +
     campo('Data final', '<input type="date" id="pzData" value="' + esc((p.prazo || {}).data) + '">') +
     '</div><div class="row"><span id="pzStatus">' + prazoHtml(p).replace('class="pz', 'class="hint pz') + '</span>' + ((p.prazo || {}).data ? '<button class="btn sm" id="pzLimpar" style="margin-left:auto">Prazo cumprido / limpar</button>' : '') + '</div></div>' +
-    cartaoTarefas(p) + cartaoPrescricao(p) +
+    cartaoPassos(p) + cartaoTarefas(p) + cartaoPrescricao(p) +
     '<div class="card">' + campo('Anotações', '<textarea data-k="anotacoes">' + esc(p.anotacoes) + '</textarea>') + '</div>' +
     (() => {
       const orgaos = [...new Set(intimDe(p).map((x) => x.orgao).filter(Boolean))];
@@ -1420,16 +1727,17 @@ let acUi = {novo: false};
 const acordoAtual = (p) => (p.acordos || []).filter((a) => (a.situacao || 'cumprimento') === 'cumprimento').pop() || (p.acordos || [])[p.acordos.length - 1] || null;
 function acordoCtx(p) { const a = temAcordos() ? acordoAtual(p) : null; return a ? {a, r: Acordos.resumo(a, hoje())} : null; }
 function irPeticao(p, modeloId) { aba = 'peticoes'; petUi = {modo: 'escolher', sugestao: modeloId}; render(); window.scrollTo(0, 0); }
+const preAc = (k) => { const v = acUi.pre && acUi.pre[k]; return v == null || v === '' || v === 0 ? '' : typeof v === 'number' ? esc(v.toFixed(2).replace('.', ',')) : esc(v); };
 function formNovoAcordo(p) {
   return '<div class="card"><h3>Registrar acordo</h3><div class="grid">' +
     campo('Data do acordo', '<input type="date" id="naData" value="' + (acUi.data || hoje()) + '">') +
-    campo('Valor total do acordo (R$)', '<input id="naTotal" inputmode="decimal" placeholder="Opcional">', 'Sem valor da parcela, divide o total (menos a entrada) pelo número de parcelas.') +
+    campo('Valor total do acordo (R$)', '<input id="naTotal" inputmode="decimal" placeholder="Opcional" value="' + preAc('total') + '">', 'Sem valor da parcela, divide o total (menos a entrada) pelo número de parcelas.') +
     campo('Multa por descumprimento (% sobre o saldo)', '<input id="naMulta" inputmode="decimal" placeholder="Ex.: 10">') +
     '</div><div class="grid" style="margin-top:12px">' +
-    campo('Entrada (R$)', '<input id="naEnt" inputmode="decimal" placeholder="0">') + campo('Vencimento da entrada', '<input type="date" id="naEntD">') +
+    campo('Entrada (R$)', '<input id="naEnt" inputmode="decimal" placeholder="0" value="' + preAc('entrada') + '">') + campo('Vencimento da entrada', '<input type="date" id="naEntD" value="' + preAc('dataEntrada') + '">') +
     '</div><div class="grid" style="margin-top:12px">' +
-    campo('Número de parcelas', '<input type="number" id="naN" min="0" max="240" value="1">') + campo('Valor de cada parcela (R$)', '<input id="naV" inputmode="decimal">') +
-    campo('Vencimento da 1ª parcela', '<input type="date" id="naPri">', 'As demais vencem no mesmo dia dos meses seguintes.') +
+    campo('Número de parcelas', '<input type="number" id="naN" min="0" max="240" value="' + (acUi.pre ? acUi.pre.n : 1) + '">') + campo('Valor de cada parcela (R$)', '<input id="naV" inputmode="decimal" value="' + preAc('parcela') + '">') +
+    campo('Vencimento da 1ª parcela', '<input type="date" id="naPri" value="' + preAc('primeira') + '">', 'As demais vencem no mesmo dia dos meses seguintes.') +
     '</div><div class="row"><button class="btn pri" id="bGerarAc">Gerar parcelas</button>' + (p.acordos.length ? '<button class="btn" id="bCancAc">Cancelar</button>' : '') + '<span id="naMsg" class="hint" style="margin:0"></span></div></div>';
 }
 function cartaoAcordo(p, a, i) {
@@ -1462,10 +1770,11 @@ function cartaoAcordo(p, a, i) {
 function telaAcordo(p) {
   if (!temAcordos()) { $('#painel').innerHTML = '<div class="aviso">O módulo de acordos não carregou. Recarregue a página com Ctrl+F5.</div>'; return; }
   const emCurso = p.acordos.some((a) => (a.situacao || 'cumprimento') === 'cumprimento');
-  $('#painel').innerHTML = (!p.acordos.length || acUi.novo ? formNovoAcordo(p) : '') +
+  $('#painel').innerHTML = cartaoSimulador(p, emCurso) + (!p.acordos.length || acUi.novo ? formNovoAcordo(p) : '') +
     p.acordos.map((a, i) => [a, i]).reverse().map(([a, i]) => cartaoAcordo(p, a, i)).join('') +
     (p.acordos.length && !acUi.novo ? '<div class="row">' + (emCurso ? '' : '<button class="btn" id="bNovoAc">+ Novo acordo</button>') + '</div>' : '') +
     '<p class="hint">As parcelas em aberto aparecem no Painel, com vencimento. "Lançar pagamentos no cálculo" leva as parcelas pagas para Pagamentos (aba Cálculo), para abater do débito original se a execução for retomada. O saldo e a multa do acordo são nominais: se o acordo previr correção, faça pelo cálculo.</p>';
+  ligarSimulador(p);
   const nv = $('#bNovoAc'); if (nv) nv.onclick = () => { acUi.novo = true; render(); };
   const cc = $('#bCancAc'); if (cc) cc.onclick = () => { acUi = {novo: false}; render(); };
   const ga = $('#bGerarAc');
@@ -2617,6 +2926,7 @@ function telaPerfil() {
       '<td><input type="radio" name="advPad" data-advpad="' + i + '"' + (a.padrao ? ' checked' : '') + ' aria-label="Advogado padrão"></td><td class="num"><button class="btn sm del" data-advdel="' + i + '">Remover</button></td></tr>').join('')
       : '<tr><td colspan="6" class="vazio">Nenhum advogado cadastrado.</td></tr>') +
     '</tbody></table></div><div class="row"><button class="btn sm" id="bAddAdv">+ Advogado(a)</button></div><p class="hint">"No texto" ajusta a frase "por meio de sua advogada que esta subscreve". O padrão assina as petições novas; na petição dá para marcar mais de um.</p></div>' +
+    cartaoPixHtml() +
     '<div class="card"><h3>Contato e local</h3><div class="grid">' +
     campo('Cidade (para a data)', '<input data-pf="cidade" value="' + esc(pf.cidade) + '" placeholder="Ex.: Florianópolis">', 'Sai como "Cidade, 6 de dezembro de 2026."') +
     campo('E-mail', '<input data-pf="email" value="' + esc(pf.email) + '">') + campo('Telefone', '<input data-pf="telefone" value="' + esc(pf.telefone) + '">') + '</div></div>' +
@@ -2624,6 +2934,10 @@ function telaPerfil() {
     (pf.clientes.length ? pf.clientes.map((c, i) => '<div class="card" style="background:var(--bg)"><div class="grid">' + campo('Nome (como no polo ativo)', '<input data-cli="' + i + '" data-ck="nome" value="' + esc(c.nome) + '">') + '</div><div class="grid" style="margin-top:10px">' +
       campo('Qualificação completa', '<textarea data-cli="' + i + '" data-ck="qualificacao" placeholder="pessoa jurídica de direito privado, inscrita no CNPJ sob o nº …, com sede na …, neste ato representada por …">' + esc(c.qualificacao) + '</textarea>', 'Vai depois do nome: "NOME, [qualificação], vem…"') +
       campo('Dados bancários (um item por linha)', '<textarea data-cli="' + i + '" data-ck="banco" placeholder="NOME DO TITULAR&#10;CNPJ: …&#10;Banco: …&#10;Agência: …&#10;Conta: …&#10;Chave PIX: …">' + esc(c.banco) + '</textarea>', 'Para pedidos de alvará.') + '</div><div class="grid" style="margin-top:10px">' +
+      campo('Desconto máximo à vista (%)', '<input data-cli="' + i + '" data-ck="limDescVista" inputmode="decimal" value="' + esc(c.limDescVista || '') + '" placeholder="Ex.: 30">') +
+      campo('Desconto máximo parcelado (%)', '<input data-cli="' + i + '" data-ck="limDescParcelado" inputmode="decimal" value="' + esc(c.limDescParcelado || '') + '" placeholder="Ex.: 15">') +
+      campo('Máximo de parcelas', '<input data-cli="' + i + '" data-ck="limMaxParcelas" inputmode="numeric" value="' + esc(c.limMaxParcelas || '') + '" placeholder="Ex.: 12">') +
+      campo('Entrada mínima (% do acordo)', '<input data-cli="' + i + '" data-ck="limEntradaMin" inputmode="decimal" value="' + esc(c.limEntradaMin || '') + '" placeholder="Ex.: 10">', 'Limites que o cliente autorizou: o simulador de acordo avisa quando uma proposta passa deles.') +
       campo('Honorários contratuais (% sobre o recebido)', '<input data-cli="' + i + '" data-ck="honorariosPct" inputmode="decimal" value="' + esc(c.honorariosPct || '') + '" placeholder="Ex.: 20">', 'Usado no Financeiro de cada processo deste cliente: o que entra, menos esses honorários, é o que se repassa.') + '</div>' +
       '<div class="row"><button class="btn sm del" data-clidel="' + i + '">Remover cliente</button></div></div>').join('') : '') +
     '<div class="row"><button class="btn sm" id="bAddCli">+ Cliente</button></div>' +
@@ -2808,6 +3122,7 @@ $('#bInicio').onclick = $('#bPainel').onclick = () => { tela = 'painel'; atual =
 // altura do cabeçalho fixo: a lista lateral e a barra do editor se posicionam abaixo dele
 new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px')).observe(document.querySelector('header'));
 $('#bCarteira').onclick = () => pronto.then(() => { tela = 'carteira'; atual = null; render(); window.scrollTo(0, 0); });
+$('#bIndic').onclick = () => pronto.then(() => { tela = 'indicadores'; atual = null; render(); window.scrollTo(0, 0); });
 $('#bIntim').onclick = () => { tela = 'intimacoes'; atual = null; render(); window.scrollTo(0, 0); };
 $('#bPerfil').onclick = () => pronto.then(() => { tela = 'perfil'; atual = null; render(); window.scrollTo(0, 0); });
 $('#bModelos').onclick = () => pronto.then(() => { tela = 'modelos'; modUi = {modo: 'lista'}; atual = null; render(); window.scrollTo(0, 0); });

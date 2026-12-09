@@ -713,6 +713,64 @@ def main():
             pg.click("#bPerfil")
             assert pg.locator('[data-bk="desativar"]').count() == 1  # pasta lembrada depois de recarregar
 
+            # ---------- simulador de acordo, PIX, próximo passo, busca e indicadores (09/12/2026) ----------
+            pg.fill('[data-pix="chave"]', "fulano@exemplo.com")
+            pg.fill('[data-pix="nome"]', "Escritório Fictício")
+            pg.fill('[data-pix="cidade"]', "Florianópolis")
+            pid_s = pg.evaluate("() => window.__ac.dados().processos.find((p) => p.historico.length).id")
+            num_s = pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).numero", pid_s)
+            pg.click(f'#lista [data-id="{pid_s}"]')
+            pg.click('[data-sec="acordo"]')
+            pg.evaluate("() => { const d = document.querySelector('#simDet'); if (!d.open) d.open = true; }")
+            pg.fill("#smDesc", "10"); pg.press("#smDesc", "Tab")
+            pg.select_option("#smN", "3")
+            pg.fill("#smEnt", "100"); pg.press("#smEnt", "Tab")
+            pg.fill("#smTel", "(48) 99999-0000"); pg.press("#smTel", "Tab")
+            assert pg.locator(".pix-qr svg").count() == 1
+            msg = pg.input_value("#smMsg")
+            assert "entrada de R$ 100,00" in msg and "3 parcelas mensais" in msg, msg
+            codigo = msg.split("PIX copia e cola: ")[1].splitlines()[0].strip()
+            assert codigo.startswith("000201") and "5406100.00" in codigo and "br.gov.bcb.pix" in codigo, codigo
+
+            def crc16(t):
+                c = 0xFFFF
+                for b in t.encode():
+                    c ^= b << 8
+                    for _ in range(8):
+                        c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
+                return f"{c:04X}"
+            assert crc16(codigo[:-4]) == codigo[-4:], codigo  # CRC do BR Code conferido de forma independente
+            pg.evaluate("() => { window.open = (u) => { window.__aberto = u; }; }")
+            pg.click("#smWhats")
+            assert pg.evaluate("() => window.__aberto").startswith("https://wa.me/5548999990000?text=Ol%C3%A1")
+            assert pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).propostas.length", pid_s) == 1
+            pg.click("#smAcordo")
+            assert pg.input_value("#naN") == "3" and pg.input_value("#naEnt") == "100,00"
+            # próximo passo: prazo vencido aparece no Painel e vira tarefa
+            pg.click('[data-sec="processo"]')
+            ontem = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+            pg.fill("#pzDesc", "Manifestar sobre o laudo fictício")
+            pg.fill("#pzData", ontem); pg.press("#pzData", "Tab")
+            pg.click('[data-sec="linha"]'); pg.click('[data-sec="processo"]')
+            assert "Prazo vencido: Manifestar sobre o laudo fictício" in pg.inner_text(".passos")
+            pg.click("#bPainel")
+            linha = pg.locator("tr:has([data-pstar])").filter(has_text="Prazo vencido: Manifestar sobre o laudo fictício")
+            assert linha.count() == 1
+            linha.locator("[data-pstar]").click()
+            assert pg.locator("tr:has([data-pstar])").filter(has_text="Prazo vencido: Manifestar sobre o laudo fictício").count() == 0  # some por 30 dias
+            assert pg.evaluate("(id) => window.__ac.dados().processos.find((p) => p.id === id).tarefas.some((t) => t.descricao.startsWith('Prazo vencido'))", pid_s)
+            # busca rápida (Ctrl+K) pelo final do número
+            pg.keyboard.press("Control+k")
+            pg.keyboard.type(num_s)
+            pg.wait_for_selector(".bq-i")
+            pg.keyboard.press("Enter")
+            assert pg.inner_text("#main h2") == num_s
+            assert pg.locator("#bqDlg").is_hidden()
+            # indicadores
+            pg.click("#bIndic")
+            assert pg.locator(".tile").count() == 6
+            assert pg.locator("svg.viz").count() >= 1
+
             # ---------- termos de uso: aceite lembrado, tela própria e comprovante ----------
             pg.reload()
             pg.wait_for_timeout(500)

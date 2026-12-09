@@ -67,6 +67,9 @@ Site estático, sem build e sem dependências de runtime.
 | `modelos.js` | Modelos padrão de petição (§14.2). UMD: `window.Modelos`. |
 | `financeiro.js` | Recebimentos, honorários contratuais, repasses e mês da prestação de contas (§15.6). UMD: `window.Financeiro`. |
 | `planilha.js` | Leitura de planilha colada/CSV para cadastro em lote (§15.6). UMD: `window.Planilha`. |
+| `cobranca.js` | Simulador de acordo, mensagem, PIX "copia e cola" (BR Code) e QR Code sem biblioteca (§15.7). UMD: `window.Cobranca`. |
+| `passos.js` | Regras do "Próximo passo" de cada processo (§15.7). UMD: `window.Passos`. |
+| `indicadores.js` | Indicadores da carteira (§15.7). UMD: `window.Indicadores`. |
 | `agenda.js` | Painel (§15): eventos de prazo e de acordo, processos parados, link do Google Agenda, `.ics`, planilha CSV. UMD: `window.Agenda`. |
 | `termos.js` | Texto dos Termos de uso, versão, data e declarações (§16). UMD: `window.Termos`. O SHA-256 do arquivo inteiro identifica o texto aceito. |
 | `functions/` | Cloudflare Pages Functions do registro de aceites (§16): `api/aceite.js`, `api/admin/aceites.js`, `_lib/`. Únicas partes que rodam em servidor. |
@@ -314,6 +317,9 @@ processo = {
   tarefas: [{id, descricao, data:'AAAA-MM-DD'|'', feita, feitaEm, criada}],              // §15.6
   financeiro: [{id, data, valor, origem:'acordo'|'alvara'|'deposito'|'outra', evento, honorPct, repassadoEm, obs, acordoParcela?, pagamentoId?}],
   prescricao: {termo, anos, suspensaoUsada, antecedencia},                                // §15.6
+  contato: {telefone, email},   // do devedor, para a proposta de acordo (§15.7)
+  propostas: [{em, canal:'WhatsApp'|'e-mail'|'copiada', total, desconto, entrada, n, parcela, validade}],   // §15.7
+  passosIgn: {chave: 'AAAA-MM-DD'},   // passos ignorados até a data (§15.7)
   audiencias: [{id, criada, data, hora 'HH:MM', tipo:'conciliacao'|'instrucao'|'saneamento'|'outra', descricao, modalidade:'virtual'|'presencial'|'hibrida',
                 link, local, evento, participantes, situacao:'designada'|'realizada'|'nao-realizada'|'cancelada', resultado, ataEvento, obs,
                 proposta, checklist:{i:true}, historico:[{data, hora, em, motivo}], calculo:{data, total, em}|null, fonte, acordoId}],  // §15.5
@@ -422,9 +428,9 @@ Impressão (lições):
 ## 10. Testes e fluxo de trabalho
 
 ```bash
-npm test                 # calc, leitor, djen, prazos, peticoes, agenda, financeiro, planilha, aceite, funcoes (Node) e datajud_test.py (Python); nenhum usa rede
+npm test                 # calc, leitor, djen, prazos, peticoes, agenda, financeiro, planilha, cobranca, passos, indicadores, aceite, funcoes (Node) e datajud_test.py (Python); nenhum usa rede
 python tests/e2e.py      # requer: pip install playwright && python -m playwright install chromium
-python -m http.server 8765   # abrir http://localhost:8765 (não abrir por file://: indices.json não carrega)
+python -m http.server 8790   # abrir http://localhost:8790 (não abrir por file://: indices.json não carrega). NÃO usar 8765: conflita com outro programa local do usuário
 ```
 - `calc.test.js`: reproduz a fórmula da instituição; troca de índice; juros/multa sobre corrigido;
   imputação de pagamento; acréscimos sem cascata; despesas; juros Selic (regra antiga, Selic deduzida a
@@ -770,6 +776,35 @@ Pedido do usuário: aba para audiências "eventuais", o mais prática possível.
    passivo/situação. Conferência: já cadastrado (mesmo número) e repetido na planilha não entram; número fora do CNJ e data não
    reconhecida aparecem para conferir; polo ativo único quando a planilha não tem a coluna.
 - Testes: `financeiro.test.js`, `planilha.test.js`, `agenda.test.js` (tarefas, linha do tempo, prescrição) e `e2e.py`.
+
+### 15.7 Segunda rodada (09/12/2026: "vamos fazer, por enquanto, o 1, 2, 5 e 6")
+Escolhidos 4 de 7. **Sincronização entre computadores (OneDrive + senha) ficou para depois** ("interessante, mas vamos ver pra frente");
+lembretes automáticos ao devedor e versão para celular não foram escolhidos.
+1. **Simulador de acordo** (topo da seção Acordo, `cartaoSimulador`): base = último cálculo salvo (ou "Calcular para hoje", sem salvar),
+   desconto, à vista ou entrada + N parcelas (centavos na última), vencimentos e validade (`Cobranca.simular`). Confere os **limites
+   autorizados pelo cliente** (Meus dados → cliente: desconto máx. à vista/parcelado, máx. de parcelas, entrada mínima em %; vazio = sem
+   limite) e avisa, sem bloquear. Mensagem pelo modelo `perfil.msgProposta` (campos `{nome}`, `{advogado}`, `{credor}`, `{processo}`,
+   `{data_calculo}`, `{debito}`, `{proposta}`, `{validade}`, `{pix_texto}`), editável; WhatsApp (`wa.me`, telefone do devedor em
+   `p.contato`), e-mail (`mailto:`) ou copiar — cada envio fica em `p.propostas` (e na linha do tempo). **PIX** (`perfil.pix = {chave,
+   nome, cidade}`): BR Code estático do Banco Central com o valor da entrada/à vista, txid derivado do número do processo, CRC16-CCITT;
+   QR Code gerado no navegador (modo byte, correção M, ISO 18004). "Registrar como acordo" preenche o formulário do acordo.
+   Testes: `cobranca.test.js` (o QR é **lido de volta** por um leitor independente no teste: formato/BCH, versão, alinhamento,
+   Reed-Solomon e conteúdo, nas 8 máscaras; CRC conferido com o exemplo do manual do BC) e o e2e (CRC recalculado em Python).
+2. **Próximo passo** (`Passos.sugerir`; cartão na seção Processo e "Próximos passos" no Painel, um por processo, o mais urgente):
+   intimação nova; prazo vencido; audiência passada sem resultado; parcela de acordo atrasada (cobrar; ≥ 30 dias → petição de
+   descumprimento); acordo todo pago/quitado → extinção; sem cálculo; pesquisa de bens pendente há > 30 dias; sequência SISBAJUD →
+   RENAJUD → INFOJUD → suspensão do art. 921, III (lembra o termo da prescrição) — só em cumprimento/execução com cálculo, sem acordo em
+   curso e sem bem encontrado; parado há `config.diasParado`. Ações: abrir a seção/modelo, "Virar tarefa" (tarefa para hoje + some
+   30 dias), "Ignorar 30 dias" (`p.passosIgn`). "Sem nada agendado": ativos sem prazo futuro, tarefa aberta, audiência designada
+   ou acordo em cumprimento. São sugestões; o cartão diz para conferir nos autos.
+3. **Busca rápida** (Ctrl+K ou botão "Buscar"; `<dialog id="bqDlg">` — **não usar o id `busca`, é o campo da lateral**): telas,
+   processos, tarefas abertas, petições, intimações e modelos; todos os termos, sem acento; 4+ algarismos casam com o número sem
+   pontuação; ↑/↓/Enter/Esc.
+4. **Indicadores** (menu "Indicadores", `tela='indicadores'`): recuperado por mês (Financeiro + parcelas de acordo pagas ainda não
+   lançadas lá, sem contar duas vezes; nominal), acordos e taxa de cumprimento (quitados ÷ quitados + descumpridos), dias do cadastro ao
+   1º recebimento (mediana), processos por situação, taxa de pesquisas de bens positivas por sistema, petições protocoladas por mês.
+   Período 6/12/24 meses. Gráficos em SVG próprio (uma série, cor de destaque, dica ao passar o mouse, "Ver em tabela").
+   Testes: `indicadores.test.js`.
 
 ## 16. Termos de uso e registro de aceite (08/12/2026)
 
