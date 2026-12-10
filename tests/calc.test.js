@@ -211,30 +211,16 @@ const V2 = (c) => ({versao:2, indices:[], juros:1, multa:0, ...c});
     [['1111111', '2024-05-07', '2024-05-13', '2024-05-13', 36.27], ['2222222', '2024-07-10', '', '2024-07-10', 16.55]]);
   console.log('ok leitura de guias de custas');
 }
-// regra geral (título sem critério): Selic deduzida a correção até 29/08/2024, Taxa Legal desde 30/08/2024 (índices fictícios)
+// Taxa Legal com a correção do atalho "Regra geral" (INPC até 08/2024, IPCA depois): agosto/2024 inteiro pela Taxa Legal (índices fictícios)
 {
-  const ix = {IPCA: {'2024-07': 0.38, '2024-08': -0.02, '2024-09': 0.44}, SELIC: {'2024-07': 0.91, '2024-08': 0.87, '2024-09': 0.84},
+  const ix = {INPC: {'2024-07': 0.26, '2024-08': -0.14}, IPCA: {'2024-09': 0.44}, SELIC: {'2024-07': 0.91, '2024-08': 0.87, '2024-09': 0.84},
     TLEGAL: {'2024-08': 0.605306, '2024-09': 0.6}};
-  const proc = (tipo, venc) => ({criterio: {versao: 2, indices: [{indice: 'IPCA', desde: ''}], jurosTipo: tipo, jurosNegativo: 'zerar', multa: 0},
-    parcelas: [{vencimento: venc, valor: 1000}]});
-  const antesJul = (1.0091 / 1.0038 - 1) * 100, antesAgo = (1.0087 / 0.9998 - 1) * 100;
-  const r = C.calcular(proc('regra-geral', '2024-07-15'), '2024-10-01', ix);
-  const esperado = antesJul * 17 / 31 + antesAgo * 29 / 31 + 0.605306 * 2 / 31 + 0.6;
+  const proc = {criterio: {versao: 2, indices: [{indice: 'INPC', desde: ''}, {indice: 'IPCA', desde: '2024-09'}], jurosTipo: 'taxa-legal', jurosNegativo: 'zerar', multa: 0},
+    parcelas: [{vencimento: '2024-07-15', valor: 1000}]};
+  const r = C.calcular(proc, '2024-10-01', ix);
+  const esperado = ((1.0091 / 1.0026) - 1) * 100 * 17 / 31 + 0.605306 + 0.6;
   assert.ok(Math.abs(r.linhas[0].taxaJurosAcum - esperado) < 1e-4, r.linhas[0].taxaJurosAcum + ' x ' + esperado);
-  const ago = r.jurosMeses.find((x) => x.m === '2024-08');
-  assert.strictEqual(ago.origem, 'TRANSICAO'); assert.strictEqual(ago.tl, 0.605306);
-  assert.ok(Math.abs(ago.taxa - (antesAgo * 29 + 0.605306 * 2) / 31) < 1e-5);
-  assert.strictEqual(r.jurosMeses.find((x) => x.m === '2024-07').origem, 'SELIC-ANTES-LEI');
-  assert.strictEqual(r.jurosMeses.find((x) => x.m === '2024-09').origem, 'TLEGAL');
-  // vencida em 30/08/2024: só Taxa Legal
-  const r2 = C.calcular(proc('regra-geral', '2024-08-30'), '2024-10-01', ix);
-  assert.ok(Math.abs(r2.linhas[0].taxaJurosAcum - (0.605306 * 2 / 31 + 0.6)) < 1e-4, r2.linhas[0].taxaJurosAcum);
-  // a modalidade 'taxa-legal' continua igual (agosto inteiro pela Taxa Legal)
-  const r3 = C.calcular(proc('taxa-legal', '2024-07-15'), '2024-10-01', ix);
-  assert.ok(Math.abs(r3.linhas[0].taxaJurosAcum - (antesJul * 17 / 31 + 0.605306 + 0.6)) < 1e-4, r3.linhas[0].taxaJurosAcum);
-  // falta a Taxa Legal de agosto: mês sem juros, com observação
-  const r4 = C.calcular(proc('regra-geral', '2024-07-15'), '2024-10-01', {...ix, TLEGAL: {'2024-09': 0.6}});
-  assert.ok(r4.observacoes.some((o) => /Taxa Legal de 08\/2024/.test(o)), r4.observacoes);
-  console.log('ok juros pela regra geral (Lei 14.905/2024)');
+  assert.deepStrictEqual(r.jurosMeses.map((x) => x.origem), ['SELIC-ANTES-TL', 'TLEGAL', 'TLEGAL']);
+  console.log('ok Taxa Legal com a correção da regra geral (agosto/2024 inteiro pela Taxa Legal)');
 }
 console.log('todos os testes ok');

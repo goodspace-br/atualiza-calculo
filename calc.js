@@ -109,30 +109,8 @@
    * negativo: 'zerar' (padrão) ou 'manter'. A Taxa Legal publicada já vem com piso zero.
    * Retorna {taxa, origem, selic?, indice?, vIndice?, bruta?} ou {falta:'...'} se faltar dado.
    */
-  /*
-   * 'regra-geral' (10/12/2026, decisão do usuário): título sem critério de juros.
-   *  - até 29/08/2024: art. 406 do CC na redação original = Selic (STJ, Corte Especial, REsp 1.795.982/SP),
-   *    deduzida a correção do mesmo mês para não corrigir duas vezes: mesma fórmula de 'selic-correcao';
-   *  - desde 30/08/2024 (vigência da Lei 14.905/2024): Taxa Legal publicada pelo BCB (SGS 29543);
-   *  - 08/2024 é dividido: dias 1 a 29 pela fórmula anterior, 30 e 31 pela Taxa Legal (origem 'TRANSICAO';
-   *    a divisão por dia é feita em taxaSelicPeriodo; `taxa` aqui é a do mês inteiro, para a tabela).
-   */
-  const VIGENCIA_14905 = '2024-08-30';
-  function taxaRegraGeral(m, regras, indices, negativo) {
-    const mesLei = VIGENCIA_14905.slice(0, 7);
-    if (m > mesLei) { const tl = val(indices && indices.TLEGAL, m); return tl !== null ? { taxa: tl, origem: 'TLEGAL' } : { falta: 'Taxa Legal' }; }
-    const antes = taxaJurosMes(m, 'selic-correcao', regras, indices, negativo);
-    if (m < mesLei || antes.falta) return antes.falta ? antes : Object.assign(antes, { origem: 'SELIC-ANTES-LEI' });
-    const tl = val(indices && indices.TLEGAL, m);
-    if (tl === null) return { falta: 'Taxa Legal' };
-    const dm = diasNoMes(m), dAntes = Number(VIGENCIA_14905.slice(8)) - 1;
-    const taxa = Math.round(((antes.taxa * dAntes + tl * (dm - dAntes)) / dm) * 1e6) / 1e6;
-    return Object.assign({}, antes, { taxa, origem: 'TRANSICAO', antes: antes.taxa, tl, corte: VIGENCIA_14905 });
-  }
-
   function taxaJurosMes(m, modo, regras, indices, negativo) {
     if (modo === 'selic') return taxaLegalMes(m, indices) || { falta: 'Selic/IPCA' }; // regra antiga (reimpressão)
-    if (modo === 'regra-geral') return taxaRegraGeral(m, regras, indices, negativo);
     if (modo === 'taxa-legal' && m >= INICIO_TLEGAL) {
       const tl = val(indices && indices.TLEGAL, m);
       if (tl !== null) return { taxa: tl, origem: 'TLEGAL' };
@@ -153,7 +131,7 @@
     const crit = proc.criterio || {};
     const regras = crit.indices || [];
     const v2 = Number(crit.versao) >= 2;
-    const modoJ = ['selic', 'selic-correcao', 'taxa-legal', 'regra-geral'].includes(crit.jurosTipo) ? crit.jurosTipo : 'fixo';
+    const modoJ = ['selic', 'selic-correcao', 'taxa-legal'].includes(crit.jurosTipo) ? crit.jurosTipo : 'fixo';
     const jurosSelic = modoJ !== 'fixo';
     const taxaJ = jurosSelic ? 0 : (Number(crit.juros) || 0) / 100;
     const taxaM = (Number(crit.multa) || 0) / 100;
@@ -171,11 +149,7 @@
         if (!(m in mesesJuros)) mesesJuros[m] = taxaJurosMes(m, modoJ, regras, indices, crit.jurosNegativo);
         const t = mesesJuros[m];
         if (t.falta) observacoes.add((modoJ === 'selic' ? 'Taxa de juros (Selic − IPCA) não disponível: ' + fmtYm(m) : t.falta + ' de ' + fmtYm(m) + (/^(Selic|Taxa)/.test(t.falta) ? ' ainda não divulgada' : ' ainda não divulgado')) + ' (mês considerado sem juros).');
-        else if (t.origem === 'TRANSICAO') {
-          // mês da Lei 14.905/2024: antes do corte, a taxa anterior; do corte em diante, a Taxa Legal
-          const a = d < t.corte ? days(d, fim < t.corte ? fim : t.corte) : 0, b = days(d, fim) - a;
-          soma += (t.antes * a + t.tl * b) / 100 / diasNoMes(m);
-        } else soma += (t.taxa / 100) * days(d, fim) / diasNoMes(m);
+        else soma += (t.taxa / 100) * days(d, fim) / diasNoMes(m);
         d = fim;
       }
       return soma;

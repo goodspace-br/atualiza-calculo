@@ -235,9 +235,9 @@ def main():
 
             aba(pg, "criterio")
             pg.fill("[data-c=fonte]", "Despacho, evento 83")
-            # atalho da regra geral (título sem critério): INPC→IPCA e juros Selic até 29/08/2024 / Taxa Legal depois
+            # atalho da regra geral (título sem critério): INPC→IPCA e juros pela Taxa Legal
             pg.click("#bRegraGeral")
-            assert pg.eval_on_selector("[data-c=jurosTipo]", "e => e.value") == "regra-geral"
+            assert pg.eval_on_selector("[data-c=jurosTipo]", "e => e.value") == "taxa-legal"
             assert "Lei 14.905/2024" in pg.input_value("[data-c=fonteJuros]")
             assert pg.locator("[data-c=jurosNegativo]").count() == 1
             pg.fill("[data-c=fonteJuros]", "")

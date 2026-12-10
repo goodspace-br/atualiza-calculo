@@ -120,9 +120,7 @@ botões "não fazem nada" (aconteceu com o botão "Ler linhas"). Por isso:
     "Índice não disponível: IPCA 11/2026 (mês considerado sem variação)".
 - **Juros de mora:** taxa mensal informada, **simples, pro rata die (dias/30)**, contados de **cada
   vencimento**, sobre o **principal corrigido**.
-- **Juros pela Selic** — quatro modalidades em `criterio.jurosTipo` (versão 2, ver §4.7):
-  `'regra-geral'` (10/12/2026, título sem critério: Selic deduzida a correção até 29/08/2024 e Taxa Legal desde
-  30/08/2024, agosto/2024 dividido por dia — §4.7, item 1),
+- **Juros pela Selic** — três modalidades em `criterio.jurosTipo` (versão 2, ver §4.7):
   `'selic-correcao'` (Selic deduzida a correção: deduz o **índice da correção vigente no mês**),
   `'taxa-legal'` (Taxa Legal oficial do BCB, só quando a decisão mandar "taxa legal do art. 406") e
   `'selic'` (**regra antiga**, só para reimprimir cálculos salvos antes da v2: Taxa Legal desde
@@ -148,7 +146,7 @@ Arredondamento: só no fim (`r2`, 2 casas), por linha; totais somam as linhas ar
 ### 4.3 API
 ```js
 Calc.calcular(proc, dataCalculo /*'AAAA-MM-DD'*/, indices /*{INPC:{'2024-01':0.57,...},...}*/)
-// proc: {criterio:{versao, indices, jurosTipo:'fixo'|'selic-correcao'|'taxa-legal'|'regra-geral'|'selic', jurosNegativo:'zerar'|'manter',
+// proc: {criterio:{versao, indices, jurosTipo:'fixo'|'selic-correcao'|'taxa-legal'|'selic', jurosNegativo:'zerar'|'manter',
 //        juros, multa}, parcelas:[{doc,descricao,vencimento,valor}], pagamentos:[{data,valor,descricao}],
 //        despesas:[{data,valor,descricao,evento}], honorarios:[{ativo,descricao,percentual,fonte,base:'debito'|'causa'|'fixo',
 //        valorCausa,dataAjuizamento,jurosDesde,valorFixo,dataFixo,devedores}],
@@ -157,7 +155,7 @@ Calc.calcular(proc, dataCalculo /*'AAAA-MM-DD'*/, indices /*{INPC:{'2024-01':0.5
 //     com executados[{executado,desde,situacao:'responde'|'prazo-aberto'|'discussao',motivo}]),
 //     acrescimosExcluidos[], totais{valorOriginal,principal,juros,multa,debito,despesas,honorarios,acrescimos,credito,total},
 //     avisos[] (SÓ TELA), observacoes[] (fatos para a memória), regras, jurosTipo, jurosNegativo,
-//     jurosMeses[{m,taxa,origem:'TLEGAL'|'SELIC'|'SELIC-ANTES-TL'|'SELIC-ANTES-LEI'|'TRANSICAO'|'SELIC-IPCA',selic?,indice?,vIndice?,ipca?,antes?,tl?,corte?}], taxaJuros, taxaMulta}
+//     jurosMeses[{m,taxa,origem:'TLEGAL'|'SELIC'|'SELIC-ANTES-TL'|'SELIC-IPCA',selic?,indice?,vIndice?,ipca?}], taxaJuros, taxaMulta}
 Calc.taxaJurosMes(m, modo, regras, indices, negativo) // -> {taxa, origem, ...} | {falta:'Selic'|'IPCA'|...}
 Calc.taxaLegalMes(m, indices) // regra antiga ('selic') -> {taxa, origem, selic?, ipca?} | null
 Calc.fator(dataIni, dataFim, regras, indices, cache?) // -> {fator, meses:[{m,indice,v}], faltantes[]}
@@ -210,13 +208,11 @@ executado, sem duplicidade. Regras:
    `jurosNegativo` `'zerar'` (padrão) ou `'manter'`, dito na memória. **Mês sem Selic ou índice
    divulgado: sem juros + observação na memória** (decisão do usuário: não repetir a última taxa).
    A memória cita `fonteJuros` (não mais o art. 406 fixo, salvo na modalidade Taxa Legal).
-   `'regra-geral'` (**decisão do usuário, 10/12/2026**, para título sem critério; as outras modalidades continuam):
-   até 29/08/2024, a fórmula de `'selic-correcao'` (art. 406 na redação original = Selic, STJ REsp 1.795.982/SP;
-   deduz a correção para não corrigir duas vezes), origem `SELIC-ANTES-LEI`; desde 30/08/2024 (vigência da Lei
-   14.905/2024), TLEGAL. Em 08/2024 (origem `TRANSICAO`), dias 1–29 pela fórmula anterior e 30–31 pela Taxa Legal
-   (divisão por dia em `taxaSelicPeriodo`; `taxa` do mês = média ponderada, só para a tabela). Mês negativo: zerar
-   (padrão). Diferença para `'taxa-legal'`: lá agosto/2024 inteiro já usa a Taxa Legal. Atalho "Regra geral (sem
-   critério no título)": INPC até 08/2024 e IPCA desde 09/2024 + esta modalidade + fonte dos juros se vazia.
+   **Título sem critério de juros** (decisão do usuário, 10/12/2026): usar `'taxa-legal'`. Antes de 08/2024 = Selic
+   (art. 406 na redação original; STJ REsp 1.795.982/SP) deduzida a correção, para não corrigir duas vezes. Testou-se
+   uma modalidade separada que dividia agosto/2024 por dia (lei vigente em 30/08/2024); o usuário preferiu a mais
+   conservadora: agosto/2024 inteiro pela Taxa Legal (com INPC/IPCA dá menos: R$ 3,80/2,66 por R$ 1.000). Atalho
+   "Regra geral (sem critério no título)": INPC até 08/2024 e IPCA desde 09/2024 + `'taxa-legal'` + fonte dos juros se vazia.
 2. **Fontes por critério**: `fonte` (geral, obrigatória), `fonteCorrecao`, `fonteJuros`, `fonteMulta`,
    cada uma impressa na linha do critério ("Fonte: …").
 3. **Multa**: `multaDemonstracao` (texto livre) sai na linha da multa ("Inclusão no título e ausência
