@@ -52,7 +52,7 @@
         'cit|[[cole aqui o dispositivo da sentença]]',
         'A sentença transitou em julgado em [[data do trânsito em julgado]], sem cumprimento voluntário da obrigação.',
         '', '<b>2. Do débito</b>',
-        'O débito atualizado até {{data_calculo}} soma {{valor_sem_custas}}, conforme quadro abaixo e memória de cálculo anexa, que discrimina a correção monetária, os juros de mora, a multa contratual e os honorários advocatícios fixados pelo Juízo.',
+        'O débito atualizado até {{data_calculo}} soma {{valor_sem_custas}}, conforme quadro abaixo e memória de cálculo anexa, que discrimina {{itens_calculo}}.',
         '{{resumo_calculo}}',
         'Além disso, a parte executada foi condenada ao pagamento das despesas processuais, que somam {{valor_custas}}, o que perfaz o total de <b>{{valor_total}}</b>.',
         '', '<b>3. Dos pedidos</b>',

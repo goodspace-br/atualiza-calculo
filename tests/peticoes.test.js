@@ -30,6 +30,18 @@ const perfil = {cidade: 'Cidade Fictícia', advogados: [{id: 'a1', nome: 'Fulana
 const proc = {numero: '00000011120258240001', ativo: 'Escola Exemplo Ltda', passivo: 'Beltrano Fictício', origem: 'execucao', juizo: '1ª Vara Cível da Comarca Fictícia',
   historico: [{dataCalculo: '2026-12-01', total: 517.67, totais: {principal: 500, juros: 17.67, despesas: 0}}]};
 
+t('itens do cálculo: honorários e multa só quando houver', () => {
+  const com = (totais, versao) => P.valores({p: Object.assign({}, proc, {historico: [{dataCalculo: '2026-12-01', total: 1, totais, snap: versao ? {criterio: {versao}} : undefined}]}), perfil}).itens_calculo.v;
+  assert.strictEqual(com({principal: 500, juros: 17.67, multa: 0, honorarios: 0}, 2), 'a correção monetária e os juros de mora');
+  assert.strictEqual(com({principal: 500, juros: 10, multa: 10, honorarios: 50}, 2), 'a correção monetária, os juros de mora, a multa contratual e os honorários advocatícios fixados pelo Juízo');
+  assert.strictEqual(com({principal: 500, juros: 0, multa: 0}, 2), 'a correção monetária');
+  assert.strictEqual(com({principal: 500, juros: 10, acrescimos: 100}, 2), 'a correção monetária, os juros de mora e a multa e os honorários do art. 523, § 1º, do CPC');
+  const sem = P.valores({p: Object.assign({}, proc, {historico: []}), perfil}).itens_calculo.v;
+  assert.ok(!sem);
+  const m = require('../modelos.js').MODELOS.find((x) => x.id === 'pad-cumprimento-sentenca');
+  assert.ok(m.html.includes('{{itens_calculo}}')); assert.ok(!/honorários advocatícios fixados pelo Juízo/.test(m.html));
+});
+
 t('valores automáticos', () => {
   const v = P.valores({p: proc, perfil, hoje: '2026-12-06'});
   assert.strictEqual(v.enderecamento.v, 'AO JUÍZO DE DIREITO DA 1ª VARA CÍVEL DA COMARCA FICTÍCIA');

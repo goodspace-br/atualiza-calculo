@@ -373,8 +373,8 @@ table.ass td p{text-indent:0;text-align:center}
 <div id="impPet"></div>
 
 <script src="calc.js?v=20261210c"></script>
-<script src="peticoes.js?v=20261209a"></script>
-<script src="modelos.js?v=20261210a"></script>
+<script src="peticoes.js?v=20261210a"></script>
+<script src="modelos.js?v=20261210b"></script>
 <script src="djen.js?v=20261209a"></script>
 <script src="prazos.js?v=20261206a"></script>
 <script src="agenda.js?v=20261210a"></script>
@@ -2170,7 +2170,7 @@ function opcoesCalc(p, sel) {
   return [...p.historico].reverse().map((h, i) => '<option value="' + esc(h.id) + '"' + (h.id === sel ? ' selected' : '') + '>' + brl(h.total) + ' · data-base ' + dBR(h.dataCalculo) + (i ? '' : ' (último)') + '</option>').join('') +
     '<option value="nenhum"' + (sel === 'nenhum' ? ' selected' : '') + '>Sem cálculo</option>';
 }
-const CAMPOS_CALC = ['valor_total', 'valor_sem_custas', 'valor_custas', 'data_calculo', 'resumo_calculo'];
+const CAMPOS_CALC = ['valor_total', 'valor_sem_custas', 'valor_custas', 'data_calculo', 'resumo_calculo', 'itens_calculo'];
 
 function verHistorico(p, h) {
   const sp = {...h.snap, historico: [], valorAnterior: {}};

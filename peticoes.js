@@ -73,6 +73,7 @@
     {k: 'valor_custas', r: 'Despesas processuais (R$ e extenso)', g: 'Cálculo', onde: 'Cálculo → Salvar no histórico'},
     {k: 'data_calculo', r: 'Data-base do cálculo', g: 'Cálculo', onde: 'Cálculo → Salvar no histórico'},
     {k: 'resumo_calculo', r: 'Quadro-resumo do cálculo', g: 'Cálculo', bloco: true, onde: 'Cálculo → Salvar no histórico'},
+    {k: 'itens_calculo', r: 'O que o cálculo contém (correção, juros, multa, honorários…)', g: 'Cálculo', onde: 'Cálculo → Salvar no histórico'},
     {k: 'acordo_data', r: 'Acordo: data', g: 'Acordo', onde: 'Acordo → Registrar acordo'},
     {k: 'acordo_evento', r: 'Acordo: evento da homologação', g: 'Acordo', onde: 'Acordo → Homologação / evento'},
     {k: 'acordo_valor_total', r: 'Acordo: valor total (R$ e extenso)', g: 'Acordo', onde: 'Acordo → parcelas'},
@@ -116,6 +117,17 @@
     return t === 'advogada' ? 'por meio de sua advogada que esta subscreve' : t === 'advogado' ? 'por meio de seu advogado que esta subscreve' : 'por meio de seu(sua) advogado(a) que esta subscreve';
   }
   const linhasHtml = (txt, cls) => String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => '<p class="' + (cls || 's') + '">' + esc(l) + '</p>').join('');
+
+  // Lista do que o cálculo salvo efetivamente contém, para "a memória de cálculo discrimina …": só cita juros,
+  // multa e honorários quando há valor.
+  function itensCalculo(h) {
+    const t = h.totais || {}, v2 = !!(h.snap && h.snap.criterio && Number(h.snap.criterio.versao) >= 2), L = ['a correção monetária'];
+    if (Number(t.juros) > 0) L.push('os juros de mora');
+    if (Number(t.multa) > 0) L.push('a multa contratual');
+    if (Number(t.honorarios) > 0) L.push('os honorários advocatícios fixados pelo Juízo');
+    if (Number(t.acrescimos) > 0) L.push(v2 ? 'a multa e os honorários do art. 523, § 1º, do CPC' : 'os acréscimos fixados pelo Juízo');
+    return L.length > 1 ? L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1] : L[0];
+  }
 
   function resumoCalculo(h) {
     const t = h.totais || {};
@@ -164,6 +176,7 @@
     pos('valor_custas', h ? esc(moedaExtenso(t.despesas)) : '');
     pos('data_calculo', h ? esc(dBR(h.dataCalculo)) : '');
     pos('resumo_calculo', h ? resumoCalculo(h) : '');
+    txt('itens_calculo', h ? itensCalculo(h) : '');
     // acordo (ctx.acordo = {a: acordo, r: Acordos.resumo(acordo, hoje)})
     const ac = ctx.acordo && ctx.acordo.a, ar = ctx.acordo && ctx.acordo.r;
     const quadroParc = (L, tot) => '<table class="tab-calc"><tbody><tr><td><b>Parcela</b></td><td><b>Vencimento</b></td><td class="num"><b>Valor</b></td></tr>' +
