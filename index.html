@@ -380,7 +380,7 @@ table.ass td p{text-indent:0;text-align:center}
 <script src="agenda.js?v=20261209e"></script>
 <script src="financeiro.js?v=20261209a"></script>
 <script src="planilha.js?v=20261209a"></script>
-<script src="cobranca.js?v=20261209a"></script>
+<script src="cobranca.js?v=20261210a"></script>
 <script src="passos.js?v=20261209a"></script>
 <script src="indicadores.js?v=20261209a"></script>
 <script src="acordos.js?v=20261207a"></script>
@@ -1238,6 +1238,7 @@ function cartaoSimulador(p, emCurso) {
     (sm.total ? '<div class="grid" style="margin-top:12px">' + campo('WhatsApp do devedor', '<input id="smTel" value="' + esc(ct.telefone || '') + '" placeholder="(48) 99999-0000">') +
       campo('E-mail do devedor', '<input id="smMail" value="' + esc(ct.email || '') + '">') + '</div>' +
       '<div class="sim-out"><div style="flex:1 1 320px">' + campo('Mensagem (pode editar)', '<textarea id="smMsg" rows="9">' + esc(msg) + '</textarea>') +
+        (advPadrao() ? '' : '<p class="hint" style="color:var(--warn,#b45309)">Nenhum advogado cadastrado: a mensagem sai sem o seu nome. Cadastre em Meus dados → Advogados.</p>') +
       (st.msg != null ? '<button class="btn sm" type="button" id="smMsgRef">Refazer a mensagem com os valores atuais</button>' : '') +
       '<div class="row"><button class="btn pri" id="smWhats"' + (ct.telefone ? '' : ' disabled title="Informe o WhatsApp do devedor"') + '>Abrir no WhatsApp</button><button class="btn" id="smMail2"' + (ct.email ? '' : ' disabled title="Informe o e-mail do devedor"') + '>Enviar por e-mail</button>' +
       '<button class="btn" id="smCopiar">Copiar mensagem</button><button class="btn" id="smAcordo">Registrar como acordo</button></div></div>' +

@@ -124,3 +124,10 @@ ok('links do WhatsApp e e-mail', () => {
   assert.strictEqual(C.linkWhats('(48) 99999-0000', 'Olá & até'), 'https://wa.me/5548999990000?text=Ol%C3%A1%20%26%20at%C3%A9');
   assert.strictEqual(C.linkEmail('a@b.com', 'Proposta', 'x y'), 'mailto:a%40b.com?subject=Proposta&body=x%20y');
 });
+ok('mensagem sem advogado cadastrado não fica "Sou, representante"', () => {
+  const sem = C.mensagem(C.MSG_PADRAO, {nome: 'Fulano', advogado: '', credor: 'Escola Exemplo', processo: '0000001-00.2024.8.24.0001'});
+  assert.ok(sem.includes('Escrevo como representante de Escola Exemplo'), sem);
+  assert.ok(!/Sou,/.test(sem));
+  const com = C.mensagem(C.MSG_PADRAO, {nome: 'Fulano', advogado: 'Dra. Exemplo', credor: 'Escola Exemplo'});
+  assert.ok(com.includes('Sou Dra. Exemplo, representante de Escola Exemplo'), com);
+});
