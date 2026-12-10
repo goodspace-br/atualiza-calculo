@@ -427,6 +427,17 @@ def main():
             chips = pg.eval_on_selector_all("#modCorpo .chip", "cs => cs.map(c => c.dataset.campo)")
             assert {"enderecamento", "autos", "exequente", "resumo_calculo", "dados_bancarios", "local_data", "assinatura"} <= set(chips), chips
             pg.click("#bSalvaMod")
+            # modelo da ferramenta: "Ver" abre só para leitura; "Duplicar para editar" abre a cópia no editor
+            n_mod = pg.evaluate("() => window.__ac.dados().modelos.length")
+            pg.click(".mod:has-text('Modelo da ferramenta') [data-modver] >> nth=0")
+            pg.wait_for_selector("#modCorpo .chip")
+            assert pg.locator("#bSalvaMod").count() == 0 and pg.locator("#modCat").count() == 0
+            assert pg.get_attribute("#modCorpo", "contenteditable") is None
+            pg.click("#bDupMod")
+            pg.wait_for_selector("#bSalvaMod")
+            assert pg.input_value("#modCat") == "Meus modelos" and pg.get_attribute("#modCorpo", "contenteditable") == "true"
+            assert pg.evaluate("() => window.__ac.dados().modelos.length") == n_mod + 1
+            pg.click("#bVoltaMod")
             # importar modelo do Word
             pg.set_input_files("#fDocxMod", files=[{"name": "Pedido de juntada.docx", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "buffer": docx_teste()}])
             pg.wait_for_selector("#modCorpo .chip")

@@ -2864,6 +2864,7 @@ async function editarModelo() {
   const exist = modUi.id ? modeloPor(modUi.id) : null;
   const m = exist || modUi.rascunho; if (!m) { modUi = {modo: 'lista'}; return render(); }
   const so = !!(exist && exist.padrao);
+  if (so) return verModeloPadrao(m);
   const cats = [...new Set(['Meus modelos', ...todosModelos().map((x) => x.categoria).filter(Boolean)])];
   $('#main').innerHTML = '<div id="edRaiz"><div class="ed-top"><button class="btn sm" id="bVoltaMod">← Modelos</button><h2 style="margin:0;font-size:20px">' + (so ? 'Modelo da ferramenta' : exist ? 'Editar modelo' : 'Novo modelo') + '</h2></div>' +
     (modUi.importado ? '<div class="passo"><span>🔎</span><div><b>Confira a importação de "' + esc(modUi.importado) + '".</b> Endereçamento, número dos autos, data e assinatura viraram campos automáticos (azuis); números de processo e imagens viraram trechos a preencher (amarelos). ' +
@@ -2892,6 +2893,24 @@ async function editarModelo() {
     else db.modelos.push(Object.assign({id: 'usr-' + uid(), padrao: false, base: exist ? exist.id : ''}, dados));
     salvar(true); voltar();
   };
+}
+
+// Modelo da ferramenta: só leitura (sem barra de edição, sem salvar). Para ajustar, "Duplicar para editar" cria a cópia em
+// "Meus modelos" e abre a cópia no editor.
+async function verModeloPadrao(m) {
+  $('#main').innerHTML = '<div id="edRaiz"><div class="ed-top"><button class="btn sm" id="bVoltaMod">← Modelos</button><h2 style="margin:0;font-size:20px">' + esc(m.titulo) + '</h2></div>' +
+    '<div class="passo"><span>ℹ️</span><div><b>Modelo da ferramenta, somente leitura.</b> ' + esc(m.descricao || '') + ' Para ajustar o texto, duplique: a cópia fica em "Meus modelos" e pode ser editada à vontade.</div></div>' +
+    '<div class="row" style="margin:0 0 12px"><button class="btn pri" id="bDupMod">Duplicar para editar</button><span class="hint" style="margin:0">Categoria: ' + esc(m.categoria || '—') + '</span></div>' +
+    '<div class="folha-wrap" id="modFolha"><p class="vazio">Carregando…</p></div></div>';
+  $('#bVoltaMod').onclick = () => { modUi = {modo: 'lista'}; render(); };
+  $('#bDupMod').onclick = () => {
+    const c = {id: 'usr-' + uid(), padrao: false, categoria: 'Meus modelos', titulo: m.titulo, descricao: m.descricao, html: m.html, base: m.id};
+    db.modelos.push(c); salvar(); modUi = {modo: 'editar', id: c.id}; render(); window.scrollTo(0, 0);
+  };
+  const tb = await timbre();
+  if (!$('#modFolha')) return;
+  $('#modFolha').innerHTML = folhaHtml(tb, 'modCorpo', false);
+  $('#modCorpo').innerHTML = modeloParaEditor(m.html);
 }
 
 // ---------- meus dados ----------
