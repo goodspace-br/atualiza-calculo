@@ -372,7 +372,7 @@ table.ass td p{text-indent:0;text-align:center}
 </style>
 <div id="impPet"></div>
 
-<script src="calc.js?v=20261210a"></script>
+<script src="calc.js?v=20261210b"></script>
 <script src="peticoes.js?v=20261209a"></script>
 <script src="modelos.js?v=20261210a"></script>
 <script src="djen.js?v=20261209a"></script>
@@ -400,11 +400,12 @@ const ATALHOS_HON = [
   ['Honorários do art. 827 CPC', 10, 'Despacho inicial (art. 827 CPC)', 'debito'],
   ['Honorários do art. 701 CPC', 5, 'Decisão inicial da monitória (art. 701 CPC)', 'causa'],
 ];
-const TIPOS_JUROS = {'fixo': 'Taxa fixa ao mês', 'selic-correcao': 'Selic deduzida a correção monetária', 'taxa-legal': 'Taxa Legal oficial (BCB 29543, art. 406 CC)', 'selic': 'Selic − IPCA / Taxa Legal (regra antiga)'};
+const TIPOS_JUROS = {'fixo': 'Taxa fixa ao mês', 'selic-correcao': 'Selic deduzida a correção monetária', 'taxa-legal': 'Taxa Legal oficial (BCB 29543, art. 406 CC)', 'regra-geral': 'Regra geral (título sem critério): Selic até 29/08/2024 e Taxa Legal depois', 'selic': 'Selic − IPCA / Taxa Legal (regra antiga)'};
 const AJUDA_JUROS = {
   'fixo': '',
   'selic-correcao': 'Taxa de cada mês = (1 + Selic do mês) ÷ (1 + índice da correção vigente naquele mês) − 1, em todo o período. Sem correção no mês: Selic pura. Mês sem Selic ou índice divulgado: sem juros, com observação. Juros simples, pro rata die.',
   'taxa-legal': 'Só quando a decisão mandar "taxa legal do art. 406". Desde 08/2024, a Taxa Legal publicada pelo Banco Central; antes, a fórmula Selic deduzida a correção, com observação na memória.',
+  'regra-geral': 'Para título sem critério de juros (contrato ou sentença omissos). Até 29/08/2024, Selic deduzida a correção do mês (art. 406 do CC na redação original; STJ, REsp 1.795.982/SP), para não corrigir duas vezes; desde 30/08/2024 (Lei 14.905/2024), a Taxa Legal do Banco Central. Agosto de 2024 é dividido por dia: 1 a 29 pela Selic, 30 e 31 pela Taxa Legal.',
   'selic': 'Regra usada antes de 06/12/2026 (Taxa Legal desde 08/2024; antes, Selic − IPCA). Escolha uma das opções novas.',
 };
 
@@ -1502,10 +1503,12 @@ function telaCriterio(p) {
     '<p class="hint">O segundo botão segue o Provimento 13/96 e a Circular 345/2024 da CGJ/SC, para quando o contrato é omisso. Se o contrato fixa o índice (ex.: INPC até o pagamento), use só ele.</p>' +
     '<div class="row"><button class="btn sm" id="bIpcaSelic">IPCA + juros pela Selic deduzida a correção</button></div>' +
     '<p class="hint">Para decisões que mandam "correção pelo IPCA e juros de mora pela Selic, deduzida a atualização monetária". Ajusta a correção e os juros; a multa fica como está.</p>' +
+    '<div class="row"><button class="btn sm" id="bRegraGeral">Regra geral (sem critério no título)</button></div>' +
+    '<p class="hint">Para contrato ou sentença sem critério: correção INPC até 08/2024 e IPCA desde 09/2024 (CGJ/SC; art. 389, parágrafo único, do CC) e juros pela regra geral (Selic até 29/08/2024, Taxa Legal depois). Ajusta a correção e os juros; a multa fica como está.</p>' +
     '<div style="margin-top:12px">' + campo('Fonte da correção', '<input data-c="fonteCorrecao" value="' + esc(c.fonteCorrecao) + '" placeholder="Ex.: Contrato, cláusula 5ª (evento 1, anexo 3)">', 'Impressa na linha da correção. Vazio = só a fonte geral.') + '</div></div>' +
     '<div class="card"><h3>Juros de mora</h3><div class="grid">' +
     campo('Tipo de juros de mora', '<select data-c="jurosTipo">' + Object.entries(TIPOS_JUROS).filter(([k]) => k !== 'selic' || c.jurosTipo === 'selic').map(([k, t]) => '<option value="' + k + '"' + ((c.jurosTipo || 'fixo') === k ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>', AJUDA_JUROS[c.jurosTipo || 'fixo']) +
-    (c.jurosTipo === 'selic-correcao' || c.jurosTipo === 'taxa-legal'
+    (c.jurosTipo === 'selic-correcao' || c.jurosTipo === 'taxa-legal' || c.jurosTipo === 'regra-geral'
       ? campo('Mês com taxa negativa', '<select data-c="jurosNegativo"><option value="zerar"' + (c.jurosNegativo !== 'manter' ? ' selected' : '') + '>Zerar (padrão)</option><option value="manter"' + (c.jurosNegativo === 'manter' ? ' selected' : '') + '>Manter negativo</option></select>', 'Quando o índice de correção do mês supera a Selic. A memória informa a opção usada.')
       : campo('Juros de mora (% ao mês, simples, pro rata)', '<input data-c="juros" inputmode="decimal" value="' + esc(c.juros) + '" placeholder="Ex.: 1">')) +
     '</div><div style="margin-top:12px">' + campo('Fonte dos juros', '<input data-c="fonteJuros" value="' + esc(c.fonteJuros) + '" placeholder="Ex.: Despacho, evento 83, item 2">', 'Impressa na linha dos juros.') + '</div></div>' +
@@ -1520,6 +1523,11 @@ function telaCriterio(p) {
     if (el.dataset.c === 'jurosTipo') render();
   });
   $('#bIpcaSelic').onclick = () => { c.indices = [{indice: 'IPCA', desde: ''}]; c.jurosTipo = 'selic-correcao'; salvar(); render(); };
+  $('#bRegraGeral').onclick = () => {
+    c.indices = [{indice: 'INPC', desde: ''}, {indice: 'IPCA', desde: '2024-09'}]; c.jurosTipo = 'regra-geral'; c.jurosNegativo = 'zerar';
+    if (!String(c.fonteJuros || '').trim()) c.fonteJuros = 'Título sem critério: art. 406 do CC (redação original; STJ, REsp 1.795.982/SP) até 29/08/2024 e arts. 389 e 406 do CC, com a redação da Lei 14.905/2024, desde 30/08/2024';
+    salvar(); render();
+  };
   document.querySelectorAll('[data-ri]').forEach((el) => el.oninput = () => { c.indices[+el.dataset.ri][el.dataset.rk] = el.value; salvar(); });
   document.querySelectorAll('[data-rdel]').forEach((el) => el.onclick = () => { c.indices.splice(+el.dataset.rdel, 1); salvar(); render(); });
   $('#bAddR').onclick = () => { c.indices.push({indice: 'INPC', desde: c.indices.length ? '' : ''}); salvar(); render(); };
@@ -2066,6 +2074,7 @@ function indicesUsados(p, r) {
   (r.jurosMeses || []).forEach((x) => {
     if (x.origem === 'TLEGAL') add({indice: 'TLEGAL', m: x.m, v: x.taxa});
     else {
+      if (x.origem === 'TRANSICAO') add({indice: 'TLEGAL', m: x.m, v: x.tl}); // mês da Lei 14.905/2024 usa as duas
       add({indice: 'SELIC', m: x.m, v: x.selic});
       if (x.ipca !== undefined) add({indice: 'IPCA', m: x.m, v: x.ipca}); // regra antiga
       else if (x.indice && x.indice !== 'NENHUM') add({indice: x.indice, m: x.m, v: x.vIndice});
@@ -2208,9 +2217,11 @@ function memoria(p, r, opt) {
     fixo: num(r.taxaJuros) + '% ao mês, simples, pro rata die (dias/30), desde cada vencimento, sobre o principal corrigido.',
     'selic-correcao': 'Selic deduzida a atualização monetária: taxa de cada mês = (1 + Selic do mês) ÷ (1 + índice da correção monetária do mesmo mês) − 1, ' + negTxt + '. Desde cada vencimento, sobre o principal corrigido; juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
     'taxa-legal': 'Taxa legal do art. 406 do CC: desde 08/2024, a Taxa Legal divulgada pelo Banco Central (Res. CMN 5.171/2024); nos meses anteriores, sem taxa oficial, (1 + Selic do mês) ÷ (1 + índice da correção do mesmo mês) − 1, ' + negTxt + '. Desde cada vencimento, sobre o principal corrigido; juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
+    'regra-geral': 'Regra geral, por falta de critério no título: até 29/08/2024, Selic deduzida a atualização monetária, taxa de cada mês = (1 + Selic do mês) ÷ (1 + índice da correção monetária do mesmo mês) − 1, ' + negTxt + ' (art. 406 do CC na redação original; STJ, REsp 1.795.982/SP); desde 30/08/2024, a Taxa Legal divulgada pelo Banco Central (arts. 389 e 406 do CC, com a redação da Lei 14.905/2024; Res. CMN 5.171/2024). Em 08/2024, dias 1 a 29 pela primeira regra e 30 e 31 pela Taxa Legal. Desde cada vencimento, sobre o principal corrigido; juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
     selic: 'Selic deduzido o IPCA (taxa legal do art. 406, §§ 1º e 3º, do CC), desde cada vencimento, sobre o principal corrigido. Taxa de cada mês: desde 08/2024, a Taxa Legal divulgada pelo Banco Central (Res. CMN 5.171/2024); nos meses anteriores, a Selic do mês deduzido o IPCA do mesmo mês, pela fórmula (1 + Selic) ÷ (1 + IPCA) − 1, e zero quando negativa. Juros simples (soma das taxas mensais), pro rata die nos meses incompletos.',
   }[modoJ];
   const origemJ = (g) => g.origem === 'TLEGAL' ? 'Taxa Legal'
+    : g.origem === 'TRANSICAO' ? 'Dias 1–29: ' + origemJ(Object.assign({}, g, {origem: 'SELIC'})) + ' = ' + num(g.antes, 4) + '; dias 30–31: Taxa Legal ' + num(g.tl, 4) + ' (média do mês)'
     : g.ipca !== undefined ? 'Selic ' + num(g.selic) + ' − IPCA ' + num(g.ipca)
     : g.indice === 'NENHUM' ? 'Selic ' + num(g.selic) + ' (sem correção)'
     : 'Selic ' + num(g.selic) + ' − ' + (INDS[g.indice] || g.indice) + ' ' + num(g.vIndice) + (g.bruta < 0 && r.jurosNegativo !== 'manter' ? ' (neg.)' : '');
@@ -2284,7 +2295,7 @@ function memoria(p, r, opt) {
       chunk(mesesOrd, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td' + (i ? ' class="sep"' : '') + '>' + Calc.fmtYm(g[i].m) + '</td><td>' + (INDS[g[i].indice] || g[i].indice) + '</td><td class="num">' + num(g[i].v) + '</td>' : '<td' + (i ? ' class="sep"' : '') + '></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' : '') +
     (selic && r.jurosMeses.length ? '<h4>Taxas de juros aplicadas (% ao mês)</h4><table class="mc-t idx"><thead><tr>' + [0, 1, 2].map((i) => '<th' + (i ? ' class="sep"' : '') + '>Mês</th><th>Origem</th><th class="num">%</th>').join('') + '</tr></thead><tbody>' +
       chunk(r.jurosMeses, 3).map((g) => '<tr>' + [0, 1, 2].map((i) => g[i] ? '<td' + (i ? ' class="sep"' : '') + '>' + Calc.fmtYm(g[i].m) + '</td><td>' + origemJ(g[i]) + '</td><td class="num">' + num(g[i].taxa, 4) + '</td>' : '<td' + (i ? ' class="sep"' : '') + '></td><td></td><td></td>').join('') + '</tr>').join('') + '</tbody></table>' +
-      '<p class="nota">"Juros %" na tabela de parcelas é a soma das taxas mensais do vencimento à data-base, com os meses incompletos pro rata die. Fontes: BCB/SGS 4390 (Selic mensal)' + (modoJ === 'taxa-legal' || modoJ === 'selic' ? ', 29543 (Taxa Legal)' : '') + ' e os índices de correção da tabela acima.</p>' : '') +
+      '<p class="nota">"Juros %" na tabela de parcelas é a soma das taxas mensais do vencimento à data-base, com os meses incompletos pro rata die. Fontes: BCB/SGS 4390 (Selic mensal)' + (modoJ === 'taxa-legal' || modoJ === 'selic' || modoJ === 'regra-geral' ? ', 29543 (Taxa Legal)' : '') + ' e os índices de correção da tabela acima.</p>' : '') +
     (String(p.obsFinais || '').trim() ? '<h4>Observações finais</h4><p style="white-space:pre-wrap">' + esc(p.obsFinais) + '</p>' : '') +
     '<p class="nota" style="margin-top:14px">Cálculo feito desde a origem, parcela a parcela, sem juros sobre juros, multa ou honorários. Elaborado em ' + dBR(opt.elaborado || hoje()) + '.</p>' +
     '</div>';
