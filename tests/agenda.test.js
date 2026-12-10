@@ -186,3 +186,12 @@ ok('prescrição intercorrente (art. 921)', () => {
   assert.strictEqual(ev.data, '2031-03-10');
   assert.ok(A.ics([ev], {}).includes('SUMMARY:Prescrição intercorrente (data provável) — Proc. 1'));
 });
+
+ok('linha do tempo: mesmo dia ordenado pela hora; cadastro por último', () => {
+  const p = {numero: '1', criado: '2026-05-10T08:00:00Z', fase: 'Cumprimento', faseEm: '2026-05-10',
+    historico: [{salvoEm: '2026-05-10T09:00:00Z', total: 100, dataCalculo: '2026-05-10'}, {salvoEm: '2026-05-10T17:30:00Z', total: 200, dataCalculo: '2026-05-10'}],
+    peticoes: [], bens: [], acordos: [], tarefas: [], audiencias: [], financeiro: []};
+  const t = A.linhaDoTempo(p, []).map((x) => x.titulo);
+  assert.strictEqual(t[t.length - 1], 'Processo cadastrado no Nexo');
+  assert.ok(t.findIndex((x) => /200,00/.test(x)) < t.findIndex((x) => /100,00/.test(x)), t);  // 17h30 antes de 9h
+});

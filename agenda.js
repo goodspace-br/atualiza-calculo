@@ -205,8 +205,9 @@
   const curto = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : x; };
   function linhaDoTempo(p, itensDjen) {
     const L = [], n = soDig(p.numero);
-    const add = (data, tipo, titulo, det) => { if (data && ISO.test(data)) L.push({data: String(data).slice(0, 10), tipo, titulo, det: det || ''}); };
-    add(p.criado, 'processo', 'Processo cadastrado no Nexo');
+    // `quando` guarda data e hora quando existem (ex.: salvoEm), para ordenar dentro do mesmo dia
+    const add = (data, tipo, titulo, det, cad) => { if (data && ISO.test(data)) L.push({data: String(data).slice(0, 10), quando: String(data), tipo, titulo, det: det || '', cad: !!cad}); };
+    add(p.criado, 'processo', 'Processo cadastrado no Nexo', '', true);
     if (p.faseEm) add(p.faseEm, 'processo', 'Situação: ' + (p.fase || '—'));
     if (n) (itensDjen || []).filter((x) => x.processo === n).forEach((x) => add(x.data, 'intimacao', [x.tipo || 'Publicação', x.documento].filter(Boolean).join(' · '), curto(x.texto, 220)));
     (p.peticoes || []).forEach((x) => { add(x.criada, 'peticao', 'Petição elaborada: ' + (x.titulo || '')); if (x.protocoladaEm) add(x.protocoladaEm, 'peticao', 'Petição protocolada: ' + (x.titulo || '')); });
@@ -229,7 +230,11 @@
     (p.propostas || []).forEach((x) => add(x.em, 'acordo', 'Proposta de acordo enviada (' + (x.canal || '') + '): ' + moeda(x.total) + (x.n ? ', entrada ' + moeda(x.entrada) + ' + ' + x.n + '× ' + moeda(x.parcela) : ' à vista'), x.validade ? 'Válida até ' + dBR(x.validade) : ''));
     (p.financeiro || []).forEach((f) => { add(f.data, 'financeiro', 'Valor recebido: ' + moeda(f.valor), f.evento || ''); if (f.repassadoEm) add(f.repassadoEm, 'financeiro', 'Repasse ao cliente', 'Do valor recebido em ' + dBR(f.data)); });
     const ordem = {processo: 0, intimacao: 1, audiencia: 2, peticao: 3, bens: 4, calculo: 5, acordo: 6, financeiro: 7, tarefa: 8};
-    return L.sort((a, b) => b.data.localeCompare(a.data) || (ordem[a.tipo] - ordem[b.tipo]));
+    // mais recente primeiro; no mesmo dia, o cadastro do processo fica por último (é o fato mais antigo) e, havendo hora
+    // nos dois registros, vale a hora; sem hora, a ordem por tipo
+    const comHora = (x) => x.quando.length > 10;
+    return L.sort((a, b) => b.data.localeCompare(a.data) || (a.cad - b.cad) ||
+      (comHora(a) && comHora(b) ? b.quando.localeCompare(a.quando) : 0) || (ordem[a.tipo] - ordem[b.tipo]));
   }
 
   return {eventos, grupos, ultimaMov, parados, linkGoogle, ics, csv, entre, somaDias, dBR, encerrado,
