@@ -59,8 +59,7 @@
         'Diante do exposto, requer o início da fase de cumprimento de sentença, com:',
         'a) a intimação {{da_parte_executada}} para pagar a quantia de <b><u>{{valor_total}}</u></b>, atualizada até a data do efetivo pagamento, no prazo de 15 (quinze) dias, sob pena de acréscimo de multa de 10% (dez por cento) e de honorários advocatícios de 10% (dez por cento), nos termos do art. 523, § 1º, do CPC;',
         'b) não havendo pagamento no prazo, a penhora on-line, via SISBAJUD, do valor devido, atualizado até a data do bloqueio, nos termos dos arts. 835, I, e 854 do CPC;',
-        'c) não sendo frutífera a penhora on-line, a expedição de mandado de penhora e avaliação, seguindo-se os atos de expropriação;',
-        'd) não havendo o pagamento espontâneo, o arbitramento de honorários de sucumbência na fase de cumprimento de sentença em [[percentual]] do valor da causa.',
+        'c) não sendo frutífera a penhora on-line, a expedição de mandado de penhora e avaliação, seguindo-se os atos de expropriação.',
         ...FECHO]},
 
     {id: 'impugnacao-embargos-monitorios', categoria: 'Defesa e manifestações', titulo: 'Impugnação aos embargos monitórios',
