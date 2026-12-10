@@ -22,3 +22,8 @@ assert.deepStrictEqual(ruido.parcelas.map(p=>[p.doc,p.vencimento,p.valor,p.descr
 assert.strictEqual(ruido.problemas[0].doc,'7684199'); console.log('ok ruído + diagnóstico');
 const real=C.lerRelatorio(require('fs').readFileSync(require('path').join(__dirname,'fixtures','relatorio-ocr.txt'),'utf8'));
 assert.strictEqual(real.parcelas.length,8); assert.strictEqual(real.totalRelatorio,4328); console.log('ok texto real');
+// linha de total/subtotal sem número de documento não vira parcela (10/12/2026, dados fictícios)
+const semDoc=C.lerRelatorio('NOME DO ALUNO\n10/01/2024 500,00 520,00\n10/02/2024 500,00 515,00\nSubtotal do aluno 31/12/2024 1.000,00\nTOTAL 31/12/2024 1.000,00 1.035,00\nTotal: 1.000,00');
+assert.deepStrictEqual(semDoc.parcelas.map(p=>[p.vencimento,p.valor]),[['2024-01-10',500],['2024-02-10',500]]);
+const comDoc=C.lerRelatorio('1234567 ALUNO FICTICIO 10/01/2024 500,00 520,00\n1234568 ALUNO FICTICIO 10/02/2024 500,00 515,00\nTotal do aluno 31/12/2024 1.000,00 1.035,00\nTotal: 1.000,00');
+assert.deepStrictEqual(comDoc.parcelas.map(p=>[p.doc,p.valor]),[['1234567',500],['1234568',500]]); console.log('ok linha de total ignorada');

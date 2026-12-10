@@ -375,7 +375,12 @@
       DATA.lastIndex = 0;
       let d;
       const marcas = [];
-      while ((d = DATA.exec(corpo))) marcas.push(d.index);
+      while ((d = DATA.exec(corpo))) {
+        // data numa linha de total/subtotal ("Total 31/12/2024 1.000,00") não é parcela
+        const ini = corpo.lastIndexOf('\n', d.index) + 1;
+        if (/total/i.test(corpo.slice(ini, d.index))) continue;
+        marcas.push(d.index);
+      }
       marcas.forEach((ini, i) => {
         const seg = corpo.slice(ini, i + 1 < marcas.length ? marcas[i + 1] : corpo.length);
         const r = lerTrecho(seg);
