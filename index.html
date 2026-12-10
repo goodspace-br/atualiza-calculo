@@ -2931,7 +2931,7 @@ function telaPerfil() {
     '</tbody></table></div><div class="row"><button class="btn sm" id="bAddAdv">+ Advogado(a)</button></div><p class="hint">"No texto" ajusta a frase "por meio de sua advogada que esta subscreve". O padrão assina as petições novas; na petição dá para marcar mais de um.</p></div>' +
     cartaoPixHtml() +
     '<div class="card"><h3>Contato e local</h3><div class="grid">' +
-    campo('Cidade (para a data)', '<input data-pf="cidade" value="' + esc(pf.cidade) + '" placeholder="Ex.: Florianópolis">', 'Sai como "Cidade, 6 de dezembro de 2026."') +
+    campo('Cidade (para a data)', '<input data-pf="cidade" value="' + esc(pf.cidade) + '" placeholder="Ex.: Florianópolis">', 'Sai como "' + esc((String(pf.cidade || '').trim() || 'Cidade') + ', ' + Peticoes.dataExtenso(hoje())) + '."') +
     campo('E-mail', '<input data-pf="email" value="' + esc(pf.email) + '">') + campo('Telefone', '<input data-pf="telefone" value="' + esc(pf.telefone) + '">') + '</div></div>' +
     '<div class="card"><h3>Clientes</h3><p class="hint" style="margin:-6px 0 10px">Quem você representa no polo ativo. O processo cujo polo ativo tem este nome usa a qualificação e os dados bancários daqui.</p>' +
     (pf.clientes.length ? pf.clientes.map((c, i) => '<div class="card" style="background:var(--bg)"><div class="grid">' + campo('Nome (como no polo ativo)', '<input data-cli="' + i + '" data-ck="nome" value="' + esc(c.nome) + '">') + '</div><div class="grid" style="margin-top:10px">' +
