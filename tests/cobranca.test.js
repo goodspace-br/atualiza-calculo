@@ -131,3 +131,11 @@ ok('mensagem sem advogado cadastrado não fica "Sou, representante"', () => {
   const com = C.mensagem(C.MSG_PADRAO, {nome: 'Fulano', advogado: 'Dra. Exemplo', credor: 'Escola Exemplo'});
   assert.ok(com.includes('Sou Dra. Exemplo, representante de Escola Exemplo'), com);
 });
+ok('nome que termina em ponto não duplica a pontuação', () => {
+  const m = C.mensagem(C.MSG_PADRAO, {nome: 'F. T.', advogado: 'Dra. Exemplo', credor: 'Escola Exemplo', processo: '1'});
+  assert.ok(m.startsWith('Olá, F. T. Sou Dra. Exemplo'), m);
+  assert.ok(!/\.\./.test(m), m);
+  assert.ok(C.mensagem('Olá, {nome}.', {nome: 'Fulano'}) === 'Olá, Fulano.');
+  assert.ok(C.mensagem('Olá, {nome}.', {nome: 'Fulano Jr. '}) === 'Olá, Fulano Jr.');
+  assert.ok(C.mensagem('Valor: {v}...', {v: '10'}) === 'Valor: 10...');  // reticências do modelo ficam
+});

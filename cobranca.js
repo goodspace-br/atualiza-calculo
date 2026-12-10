@@ -51,7 +51,11 @@
   }
   // Troca {chave} pelos valores; chave sem valor some (e a linha fica limpa de espaços duplos).
   function mensagem(modelo, vars) {
-    return String(modelo || '').replace(/\{([a-z_]+)\}/g, (m, k) => (vars[k] == null ? '' : String(vars[k]))).replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;])/g, '$1').replace(/[ \t]+\n/g, '\n')
+    // valor que já termina em . ! ? seguido do ponto do modelo ("{nome}." com "F. T.") não ganha outro ponto
+    return String(modelo || '').replace(/\{([a-z_]+)\}(\.?)/g, (m, k, ponto) => {
+      const v = vars[k] == null ? '' : String(vars[k]);
+      return v + (ponto && /[.!?]\s*$/.test(v) ? '' : ponto);
+    }).replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;])/g, '$1').replace(/[ \t]+\n/g, '\n')
       // sem advogado cadastrado, "Sou {advogado}, representante" viraria "Sou, representante"
       .replace(/\bSou,?\s+representante\b/g, 'Escrevo como representante').trim();
   }
