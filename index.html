@@ -401,6 +401,8 @@ const ATALHOS_HON = [
   ['Honorários do art. 701 CPC', 5, 'Decisão inicial da monitória (art. 701 CPC)', 'causa'],
 ];
 const TIPOS_JUROS = {'fixo': 'Taxa fixa ao mês', 'selic-correcao': 'Selic deduzida a correção monetária', 'taxa-legal': 'Taxa Legal oficial (BCB 29543, art. 406 CC)', 'selic': 'Selic − IPCA / Taxa Legal (regra antiga)'};
+// texto que o atalho "Regra geral" põe na fonte dos juros; some se o tipo de juros mudar (texto digitado fica)
+const FONTE_JUROS_RG = 'Título sem critério: art. 406 do CC (redação original; STJ, REsp 1.795.982/SP) antes de 08/2024 e arts. 389 e 406 do CC, com a redação da Lei 14.905/2024, desde então';
 const AJUDA_JUROS = {
   'fixo': '',
   'selic-correcao': 'Taxa de cada mês = (1 + Selic do mês) ÷ (1 + índice da correção vigente naquele mês) − 1, em todo o período. Sem correção no mês: Selic pura. Mês sem Selic ou índice divulgado: sem juros, com observação. Juros simples, pro rata die.',
@@ -1519,12 +1521,12 @@ function telaCriterio(p) {
 
   document.querySelectorAll('[data-c]').forEach((el) => el.oninput = () => {
     c[el.dataset.c] = (el.dataset.c === 'juros' || el.dataset.c === 'multa') ? el.value.replace('.', ',') : el.value; salvar();
-    if (el.dataset.c === 'jurosTipo') render();
+    if (el.dataset.c === 'jurosTipo') { if (c.fonteJuros === FONTE_JUROS_RG && c.jurosTipo !== 'taxa-legal') { c.fonteJuros = ''; salvar(); } render(); }
   });
   $('#bIpcaSelic').onclick = () => { c.indices = [{indice: 'IPCA', desde: ''}]; c.jurosTipo = 'selic-correcao'; salvar(); render(); };
   $('#bRegraGeral').onclick = () => {
     c.indices = [{indice: 'INPC', desde: ''}, {indice: 'IPCA', desde: '2024-09'}]; c.jurosTipo = 'taxa-legal'; c.jurosNegativo = 'zerar';
-    if (!String(c.fonteJuros || '').trim()) c.fonteJuros = 'Título sem critério: art. 406 do CC (redação original; STJ, REsp 1.795.982/SP) antes de 08/2024 e arts. 389 e 406 do CC, com a redação da Lei 14.905/2024, desde então';
+    if (!String(c.fonteJuros || '').trim()) c.fonteJuros = FONTE_JUROS_RG;
     salvar(); render();
   };
   document.querySelectorAll('[data-ri]').forEach((el) => el.oninput = () => { c.indices[+el.dataset.ri][el.dataset.rk] = el.value; salvar(); });
@@ -2100,6 +2102,7 @@ function avisosTela(p, r) {
   const a = [...r.avisos];
   const c = p.criterio;
   if (parseBR(c.multa) > 0 && !String(c.multaDemonstracao || '').trim()) a.push('Multa contratual de ' + num(parseBR(c.multa)) + '% sem a demonstração de que está no título e sem duplicidade (Critério).');
+  if ((c.jurosTipo || 'fixo') === 'fixo' && /taxa legal|14\.905|selic/i.test(c.fonteJuros || '')) a.push('A fonte dos juros cita Selic/Taxa Legal, mas os juros estão em taxa fixa ao mês. Confira a fonte dos juros no Critério.');
   if (c.jurosTipo === 'selic') a.push('Este processo usa a regra antiga de juros (Selic − IPCA / Taxa Legal). Escolha uma modalidade nova no Critério.');
   (p.honorarios || []).filter((h) => h.ativo !== false && h.base === 'causa' && (!h.valorCausa || !h.dataAjuizamento)).forEach((h) => a.push('"' + (h.descricao || 'Honorários') + '": informe valor da causa e data do ajuizamento.'));
   (p.acrescimos || []).filter((x) => x.ativo !== false && x.status === 'discussao' && !String(x.motivo || '').trim()).forEach((x) => a.push('"' + (x.descricao || 'Rubrica') + '"' + (x.executado ? ' (' + x.executado + ')' : '') + ' em discussão sem motivo/evento informado.'));

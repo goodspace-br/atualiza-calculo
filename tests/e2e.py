@@ -240,6 +240,12 @@ def main():
             assert pg.eval_on_selector("[data-c=jurosTipo]", "e => e.value") == "taxa-legal"
             assert "Lei 14.905/2024" in pg.input_value("[data-c=fonteJuros]")
             assert pg.locator("[data-c=jurosNegativo]").count() == 1
+            # trocar para taxa fixa apaga o texto automático da fonte dos juros; texto digitado fica
+            pg.select_option("[data-c=jurosTipo]", "fixo")
+            assert pg.input_value("[data-c=fonteJuros]") == ""
+            pg.fill("[data-c=fonteJuros]", "Sentença, evento 10")
+            pg.select_option("[data-c=jurosTipo]", "taxa-legal")
+            assert pg.input_value("[data-c=fonteJuros]") == "Sentença, evento 10"
             pg.fill("[data-c=fonteJuros]", "")
             pg.click("#bIpcaSelic")
             assert pg.eval_on_selector("[data-c=jurosTipo]", "e => e.value") == "selic-correcao"
