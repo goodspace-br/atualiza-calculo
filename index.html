@@ -548,8 +548,11 @@ async function carregarIndices() {
     indInfo = await r.json();
     indices = indInfo.series || {};
     const ult = Object.entries(indices).map(([k, v]) => { const ks = Object.keys(v); return ks.length ? ({...INDS, SELIC: 'Selic', TLEGAL: 'Taxa Legal'}[k] || k) + ' até ' + Calc.fmtYm(ks[ks.length - 1]) : null; }).filter(Boolean);
-    const st = $('#indStatus'), inp = indices.INPC && Object.keys(indices.INPC).pop();
-    st.textContent = ult.length ? 'Índices do BCB' + (inp ? ' até ' + Calc.fmtYm(inp) : '') + (indInfo.atualizado ? ' · conferidos em ' + dBR(indInfo.atualizado) : '') : 'Índices ainda não carregados.';
+    // Cada índice tem a sua última data (ex.: INPC e IPCA até 10/2026, Selic até 11/2026, Taxa Legal até 12/2026): agrupa por mês.
+    const st = $('#indStatus'), porMes = {};
+    Object.entries(indices).forEach(([k, v]) => { const ks = Object.keys(v).sort(), m = ks[ks.length - 1]; if (m) (porMes[m] = porMes[m] || []).push({...INDS, IGPM: 'IGP-M', SELIC: 'Selic', TLEGAL: 'Taxa Legal'}[k] || k); });
+    const grupos = Object.keys(porMes).sort().map((m) => porMes[m].join(porMes[m].length > 1 ? ', ' : '').replace(/, ([^,]*)$/, ' e $1') + ' até ' + Calc.fmtYm(m));
+    st.textContent = ult.length ? 'Índices do BCB: ' + grupos.join(' · ') + (indInfo.atualizado ? ' · conferidos em ' + dBR(indInfo.atualizado) : '') : 'Índices ainda não carregados.';
     st.title = ult.length ? ult.join('\n') : 'A rotina de atualização ainda não rodou.';
   } catch (e) {
     $('#indStatus').textContent = 'Não foi possível carregar os índices (abra pelo endereço do site, não pelo arquivo).';
