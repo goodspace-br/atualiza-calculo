@@ -9,6 +9,20 @@ Leia tudo antes de mudar qualquer coisa. Responda e documente em **português**.
 
 ---
 
+## 0. Regras de segurança do projeto (obrigatórias, desde 10/12/2026)
+
+A Nexo está em uso real. Preservar o que já funciona tem prioridade sobre qualquer melhoria.
+
+1. Nunca trabalhar direto no branch main. Toda mudança é feita num branch novo, com nome que descreva a mudança.
+2. Nunca fazer merge no main, push no main ou deploy sem o Rafael pedir explicitamente naquele momento.
+3. Antes de começar, explicar o que vai mudar, quais arquivos serão tocados e o que pode quebrar. Esperar o OK.
+4. Mudanças pequenas e isoladas. Não refatorar, renomear ou reorganizar código que não faz parte do pedido.
+5. Nunca apagar arquivos, funções ou dados sem autorização explícita.
+6. Nunca usar git push --force, git reset --hard, git rebase em branch publicado, nem apagar branches.
+7. Ao terminar, listar o que mudou e como testar, para o Rafael validar antes do merge.
+8. Se algo der errado, parar e avisar. Não tentar consertar mudando mais coisas.
+9. Dados de processos, clientes e chaves nunca vão para o repositório nem para commits.
+
 ## 1. O que é e para quem
 
 Ferramenta web estática para **atualizar o valor de cobranças judiciais**, gerar a **memória de
@@ -454,7 +468,7 @@ python -m http.server 8790   # abrir http://localhost:8790 (não abrir por file:
 - `peticoes.test.js`: extenso, data, máscara CNJ, valores automáticos, preencher, modelos padrão só
   com campos conhecidos, ZIP/unzip (inclusive deflate).
 - Todo bug corrigido ganha um teste. Rodar `npm test` e `e2e.py` antes de publicar.
-- Publicar = commit em `main` + push (o Cloudflare Pages publica em ~1 min). Lembrar do `?v=` do `calc.js`.
+- Publicar: trabalho em branch próprio (§0); merge/push no `main` só quando o usuário pedir — o Cloudflare Pages publica o `main` em ~1 min. Lembrar do `?v=` do `calc.js`.
 - Mensagens de commit em português, descrevendo o porquê.
 
 ## 11. Integração com o tribunal (em estudo)
