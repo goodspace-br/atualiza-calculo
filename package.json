@@ -3,7 +3,7 @@
   "private": true,
   "description": "Atualização de cálculos de cobrança, desde a origem, com memória de cálculo.",
   "scripts": {
-    "test": "node tests/calc.test.js && node tests/leitor.test.js && node tests/djen.test.js && node tests/prazos.test.js && node tests/peticoes.test.js && node tests/agenda.test.js && node tests/financeiro.test.js && node tests/planilha.test.js && node tests/cobranca.test.js && node tests/passos.test.js && node tests/indicadores.test.js && node tests/aceite.test.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning tests/funcoes.test.mjs && python tests/datajud_test.py",
+    "test": "node tests/calc.test.js && node tests/leitor.test.js && node tests/djen.test.js && node tests/prazos.test.js && node tests/peticoes.test.js && node tests/agenda.test.js && node tests/financeiro.test.js && node tests/planilha.test.js && node tests/cobranca.test.js && node tests/passos.test.js && node tests/indicadores.test.js && node tests/taxa-legal.test.js && node tests/aceite.test.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning tests/funcoes.test.mjs && python tests/datajud_test.py",
     "e2e": "python tests/e2e.py",
     "serve": "python -m http.server 8765"
   }
