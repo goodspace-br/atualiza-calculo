@@ -390,7 +390,17 @@
 
     const tl = t.match(/per[ií]odo\s+L[ií]quido\s*:?\s*([\d.]+,\d{2})/i) || t.match(/Acumulado\s*:?\s*L[ií]q\.?\s*:?\s*([\d.]+,\d{2})/i);
     const tq = t.match(/T[ií]tulos\s+a\s+receber\s+no\s+per[ií]odo\s*:?\s*(\d+)/i);
-    return { parcelas, problemas, totalRelatorio: tl ? br(tl[1]) : null, qtdRelatorio: tq ? Number(tq[1]) : null };
+    let totalRelatorio = tl ? br(tl[1]) : null;
+    if (totalRelatorio === null) {
+      // Sem "Total Geral do período Líquido"/"Acumulado: Líq.": usa a ÚLTIMA linha que começa com "Total" e tem valor
+      // (o primeiro valor da linha, depois de uma eventual data = líquido). Só serve para conferir a soma; não bloqueia.
+      const linhasTotal = t.split('\n').filter((l) => /^\s*total\b/i.test(l) && !/t[ií]tulos\s+a\s+receber/i.test(l));
+      for (let i = linhasTotal.length - 1; i >= 0 && totalRelatorio === null; i--) {
+        const v = linhasTotal[i].replace(/(\d{2})\s?[\/.-]\s?(\d{2})\s?[\/.-]\s?(\d{4})/g, ' ').match(/\d{1,3}(?:\.\d{3})*,\d{2}|\d+\.\d{2}(?!\d)/);
+        if (v) totalRelatorio = br(v[0]);
+      }
+    }
+    return { parcelas, problemas, totalRelatorio, qtdRelatorio: tq ? Number(tq[1]) : null };
   }
 
 

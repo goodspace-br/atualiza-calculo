@@ -27,3 +27,13 @@ const semDoc=C.lerRelatorio('NOME DO ALUNO\n10/01/2024 500,00 520,00\n10/02/2024
 assert.deepStrictEqual(semDoc.parcelas.map(p=>[p.vencimento,p.valor]),[['2024-01-10',500],['2024-02-10',500]]);
 const comDoc=C.lerRelatorio('1234567 ALUNO FICTICIO 10/01/2024 500,00 520,00\n1234568 ALUNO FICTICIO 10/02/2024 500,00 515,00\nTotal do aluno 31/12/2024 1.000,00 1.035,00\nTotal: 1.000,00');
 assert.deepStrictEqual(comDoc.parcelas.map(p=>[p.doc,p.valor]),[['1234567',500],['1234568',500]]); console.log('ok linha de total ignorada');
+// linha "Total" simples serve para conferir a soma (10/12/2026, dados fictícios)
+assert.strictEqual(semDoc.totalRelatorio, 1000);   // última linha "Total: 1.000,00"
+assert.strictEqual(comDoc.totalRelatorio, 1000);
+const naoBate=C.lerRelatorio('10/01/2024 500,00\n10/02/2024 500,00\nTOTAL 31/12/2024 1.500,00 1.560,00');
+assert.strictEqual(naoBate.totalRelatorio, 1500); assert.strictEqual(naoBate.parcelas.length, 2);
+const semTotal=C.lerRelatorio('10/01/2024 500,00\n10/02/2024 500,00');
+assert.strictEqual(semTotal.totalRelatorio, null);
+const comGeral=C.lerRelatorio('1234567 ALUNO FICTICIO 10/01/2024 500,00\nTotal Geral do período Líquido: 500,00\nTotal: 999,99');
+assert.strictEqual(comGeral.totalRelatorio, 500);  // o total geral do relatório continua tendo prioridade
+console.log('ok total do relatório pela linha "Total"');
