@@ -1530,7 +1530,7 @@ function telaParcelas(p) {
     '</tbody></table></div>' +
     '<div class="row"><button class="btn sm" id="bAddP">+ Parcela</button>' + (p.parcelas.length ? '<button class="btn sm del" id="bLimparP">Remover todas</button>' : '') + '<span class="hint" style="margin:0 0 0 auto">' + p.parcelas.length + ' parcela(s) · ' + brl(soma) + '</span></div></div>' +
     '<div class="card"><h3>Importar do relatório da instituição</h3>' +
-    campo('Cole aqui as linhas do relatório "Inadimplentes por aluno"', '<textarea id="colar" placeholder="8991749  NOME ...  16/03/2020  922,00  1.104,86"></textarea>', 'Pode colar o relatório inteiro, inclusive as linhas de total, para a ferramenta conferir a quantidade e a soma. Usa-se o valor líquido; o "corrigido" da instituição é ignorado. Parcelas já cadastradas não são duplicadas.') +
+    campo('Cole aqui as linhas do relatório "Inadimplentes por aluno"', '<textarea id="colar" placeholder="1234567  NOME DO ALUNO  10/01/2024  500,00  520,00"></textarea>', 'Pode colar o relatório inteiro, inclusive as linhas de total, para a ferramenta conferir a quantidade e a soma. Usa-se o valor líquido; o "corrigido" da instituição é ignorado. Parcelas já cadastradas não são duplicadas.') +
     '<div class="row"><button class="btn sm pri" id="bImp">Ler linhas</button></div><div id="impMsg" class="hint"></div></div>';
 
   document.querySelectorAll('[data-pi]').forEach((el) => el.onchange = () => {

@@ -13,9 +13,9 @@ for(const [k,v] of Object.entries(variantes)){
   r.parcelas.forEach((p,i)=>{assert.strictEqual(p.doc,rows[i][0],k+i); assert.strictEqual(p.descricao,'Parcela '+rows[i][1],k+i); assert.strictEqual(p.valor,+rows[i][3].replace(',','.'))});
   console.log('ok',k, r.parcelas.reduce((s,p)=>s+p.valor,0));
 }
-// relatório do primeiro exemplo (nome com (111960) e ALUNO = 111960 no cabeçalho)
-const r2=C.lerRelatorio('ALUNO = 111960\nVENCIMENTO = DE 01/01/2020 ATE 31/08/2021\n8991749 ALUNO EXEMPLO (111960) - EM RESPONSAVEL EXEMPLO 16/03/2020 922,00 1.104,86\n1 SERIE 2 3/2020/1\n8991750 ALUNO EXEMPLO (111960) - EM RESPONSAVEL EXEMPLO 15/04/2020 922,00 1.095,64\n1 SERIE 2 4/2020/1');
-assert.deepStrictEqual(r2.parcelas.map(p=>p.doc),['8991749','8991750']); console.log(r2.parcelas);
+// relatório do primeiro exemplo (nome com (100000) e ALUNO = 100000 no cabeçalho)
+const r2=C.lerRelatorio('ALUNO = 100000\nVENCIMENTO = DE 01/01/2020 ATE 31/08/2021\n1234567 ALUNO EXEMPLO (100000) - EM RESPONSAVEL EXEMPLO 16/03/2020 922,00 1.104,86\n1 SERIE 2 3/2020/1\n1234568 ALUNO EXEMPLO (100000) - EM RESPONSAVEL EXEMPLO 15/04/2020 922,00 1.095,64\n1 SERIE 2 4/2020/1');
+assert.deepStrictEqual(r2.parcelas.map(p=>p.doc),['1234567','1234568']); console.log(r2.parcelas);
 // ruído de OCR e diagnóstico
 const ruido=C.lerRelatorio("7684162 ALUNA EXEMPLO (4952) - RESPONSAVEL EXEMPLO 10 /06/2017 592,00' 682,54\nINFANTIL II A 6/2017/1\n7684166 ALUNA EXEMPLO (4952) - RESPONSAVEL EXEMPLO 10/10/2017 R$ 592.00 657,98\nINFANTIL II A 10/2017/1\n7684199 ALUNA EXEMPLO (4952) - sem data aqui\n");
 assert.deepStrictEqual(ruido.parcelas.map(p=>[p.doc,p.vencimento,p.valor,p.descricao]),[['7684162','2017-06-10',592,'Parcela 6/2017/1'],['7684166','2017-10-10',592,'Parcela 10/2017/1']]);
