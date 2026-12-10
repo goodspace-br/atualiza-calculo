@@ -734,9 +734,12 @@ def main():
             pg.click(f'#lista [data-id="{pid_s}"]')
             pg.click('[data-sec="acordo"]')
             pg.evaluate("() => { const d = document.querySelector('#simDet'); if (!d.open) d.open = true; }")
+            # datas sugeridas de pagamento caem em dia útil (sem a suspensão de fim de ano, que não vale para pagamento)
             pg.fill("#smDesc", "10"); pg.press("#smDesc", "Tab")
             pg.select_option("#smN", "3")
             pg.fill("#smEnt", "100"); pg.press("#smEnt", "Tab")
+            datas_sim = [pg.input_value("#smEntD"), pg.input_value("#smPri")]
+            assert pg.evaluate("(ds) => ds.every((d) => Prazos.ehUtil(d, {}, true))", datas_sim), datas_sim
             pg.fill("#smTel", "(48) 99999-0000"); pg.press("#smTel", "Tab")
             assert pg.locator(".pix-qr svg").count() == 1
             msg = pg.input_value("#smMsg")

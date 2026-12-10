@@ -1180,11 +1180,18 @@ function telaImportar() {
 // p.propostas = [{em, canal, total, desconto, entrada, n, parcela, validade}]. perfil.pix = {chave, nome, cidade}; perfil.msgProposta.
 let simUi = {pid: null};
 function limitesDe(p) { const c = Peticoes.clienteDe(p, db.perfil) || {}; return {descVista: c.limDescVista, descParcelado: c.limDescParcelado, maxParcelas: c.limMaxParcelas, entradaMin: c.limEntradaMin}; }
+// Data sugerida de pagamento: se cair em sábado, domingo ou feriado (nacional ou da lista de feriados extras), passa ao
+// próximo dia útil. A suspensão de prazos de 20/12 a 20/01 (CPC 220) não vale para pagamento.
+function diaUtilPagto(s) {
+  if (!temPrazos()) return s;
+  const ex = extrasFeriados();
+  return Prazos.ehUtil(s, ex, true) ? s : Prazos.proximoUtil(s, ex, true);
+}
 function estadoSim(p) {
   if (simUi.pid !== p.id) {
     const u = p.historico[p.historico.length - 1];
     simUi = {pid: p.id, base: u ? u.total : '', dataBase: u ? u.dataCalculo : '', origemBase: u ? 'salvo' : '', desconto: '', entrada: '', n: 0,
-      dataEntrada: somaDias(hoje(), 3), primeira: somaDias(hoje(), 30), validade: somaDias(hoje(), 7), msg: null, aberto: false};
+      dataEntrada: diaUtilPagto(somaDias(hoje(), 3)), primeira: diaUtilPagto(somaDias(hoje(), 30)), validade: somaDias(hoje(), 7), msg: null, aberto: false};
   }
   return simUi;
 }
