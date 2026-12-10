@@ -2992,7 +2992,10 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-ir
 // Nexo grava nela o backup do dia, sozinho. A "chave" da pasta fica no IndexedDB (chave 'pastaBackup'), fora do
 // backup. O navegador pode pedir confirmação de novo ao reabrir: aí aparece a faixa com o botão "Fazer o backup".
 const temPasta = () => typeof window.showDirectoryPicker === 'function';
-const RE_ARQ_BK = /^backup-atualiza-calculo-\d{4}-\d{2}-\d{2}\.json$/;
+// Nome atual: backup-nexo-AAAA-MM-DD.json. O nome antigo (backup-atualiza-calculo-…) continua reconhecido na limpeza da pasta;
+// a restauração nunca dependeu do nome (só do conteúdo).
+const RE_ARQ_BK = /^backup-(?:nexo|atualiza-calculo)-(\d{4}-\d{2}-\d{2})\.json$/;
+const nomeBackup = () => 'backup-nexo-' + hoje() + '.json';
 let pastaBk = null, bkUltimaEscrita = 0, bkGravando = false;
 const bkCfg = () => (db.backupAuto = Object.assign({ativo: false, nome: '', ultimo: '', manter: 30, erro: ''}, db.backupAuto || {}));
 async function carregarPasta() {
@@ -3012,13 +3015,15 @@ async function gravarBackupPasta() {
   if (bkGravando) return; bkGravando = true;
   try {
     c.ultimo = hoje(); c.erro = ''; db.ultimoBackup = hoje();
-    const arq = await pastaBk.getFileHandle('backup-atualiza-calculo-' + hoje() + '.json', {create: true});
+    const arq = await pastaBk.getFileHandle(nomeBackup(), {create: true});
     const w = await arq.createWritable(); await w.write(JSON.stringify(db, null, 1)); await w.close();
     bkUltimaEscrita = Date.now();
     if (c.manter > 0) {
       const nomes = [];
       for await (const [n, h] of pastaBk.entries()) if (h.kind === 'file' && RE_ARQ_BK.test(n)) nomes.push(n);
-      for (const n of nomes.sort().reverse().slice(c.manter)) { try { await pastaBk.removeEntry(n); } catch (e) { /* segue */ } }
+      // do mais recente ao mais antigo pela data do nome (os dois nomes misturados); no mesmo dia, o nome novo primeiro
+      const chave = (n) => n.match(RE_ARQ_BK)[1] + (n.indexOf('backup-nexo-') === 0 ? '1' : '0');
+      for (const n of nomes.sort((a, b) => chave(b).localeCompare(chave(a))).slice(c.manter)) { try { await pastaBk.removeEntry(n); } catch (e) { /* segue */ } }
     }
   } finally { bkGravando = false; }
   if (idb) await idbReq('readwrite', (st) => st.put(db, 'db'));
@@ -3059,7 +3064,7 @@ function cartaoBackupHtml() {
     '<div class="row">' + (ok ? '<button class="btn pri" data-bk="agora">Fazer o backup agora</button><button class="btn" data-bk="pasta">Trocar a pasta</button><button class="btn del" data-bk="desativar">Desativar</button>'
       : '<button class="btn pri" data-bk="pasta">Escolher a pasta</button>') +
     '<label class="chk">Manter os <select data-bk-manter>' + [[7, '7'], [30, '30'], [90, '90'], [0, 'todos os']].map(([v, t]) => '<option value="' + v + '"' + (Number(c.manter) === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select> backups mais recentes</label></div>' +
-    '<p class="hint">Um arquivo por dia (backup-atualiza-calculo-AAAA-MM-DD.json); os mais antigos que o limite são apagados da pasta. O arquivo contém os dados dos processos: trate-o como documento sigiloso. Ao reabrir o Nexo, o navegador pode pedir para confirmar o acesso à pasta (faixa no topo).</p></div>';
+    '<p class="hint">Um arquivo por dia (backup-nexo-AAAA-MM-DD.json); os mais antigos que o limite são apagados da pasta. O arquivo contém os dados dos processos: trate-o como documento sigiloso. Ao reabrir o Nexo, o navegador pode pedir para confirmar o acesso à pasta (faixa no topo).</p></div>';
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-bk]'); if (!b) return;
@@ -3087,7 +3092,7 @@ $('#bExport').onclick = () => {
   db.ultimoBackup = hoje(); salvar();
   const blob = new Blob([JSON.stringify(db, null, 1)], {type: 'application/json'});
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'backup-atualiza-calculo-' + hoje() + '.json';
+  a.href = URL.createObjectURL(blob); a.download = nomeBackup();
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   checarBackup();
 };

@@ -5,7 +5,7 @@ do DataJud processo a processo, compara com a consulta anterior e gera um relat�
 destaca só as movimentações novas.
 
 Uso:
-    python scripts/datajud_novidades.py caminho/do/backup-atualiza-calculo-AAAA-MM-DD.json
+    python scripts/datajud_novidades.py caminho/do/backup-nexo-AAAA-MM-DD.json
 
 Arquivos gerados AO LADO DO BACKUP (nunca no repositório):
     datajud-estado.local.json        movimentações já vistas (base da comparação)
@@ -286,7 +286,7 @@ def main(argv=None):
     except Exception:  # noqa: BLE001
         pass
     ap = argparse.ArgumentParser(description="Relatório de movimentações novas no DataJud para os processos de um backup.")
-    ap.add_argument("backup", help="arquivo backup-atualiza-calculo-AAAA-MM-DD.json exportado pela ferramenta")
+    ap.add_argument("backup", help="arquivo backup-nexo-AAAA-MM-DD.json exportado pela ferramenta (ou o nome antigo backup-atualiza-calculo-…)")
     ap.add_argument("--chave", default=os.environ.get("DATAJUD_CHAVE") or CHAVE_PADRAO, help="chave pública vigente do CNJ")
     ap.add_argument("--incluir-encerrados", action="store_true", help="consultar também processos com situação 'Encerrado'")
     ap.add_argument("--nao-abrir", action="store_true", help="não abrir o relatório no navegador ao final")

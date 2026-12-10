@@ -351,7 +351,7 @@ processo = {
   `pagehide`/`visibilitychange` descarregam pendências.
 - Mudança de esquema: manter compatibilidade (campos ausentes tratados com `|| {}`); se quebrar,
   criar `v2` com migração automática a partir de `v1`.
-- **Backup automático** (09/12/2026): §15.6. **Backup:** exportar baixa `backup-atualiza-calculo-AAAA-MM-DD.json`; importar substitui ou junta
+- **Backup automático** (09/12/2026): §15.6. **Backup:** exportar baixa `backup-nexo-AAAA-MM-DD.json` (até 10/12/2026: `backup-atualiza-calculo-…`, ainda reconhecido); importar substitui ou junta
   (por `id`). Faixa de aviso se nunca exportou ou há mais de 7 dias. `.gitignore` bloqueia `backup-*.json`.
 - Trocar o domínio do site = armazenamento vazio no endereço novo (exportar/importar).
 
@@ -760,7 +760,7 @@ Pedido do usuário: aba para audiências "eventuais", o mais prática possível.
 ### 15.6 Sugestões aprovadas em 09/12/2026 ("pode começar a fazer na ordem que você me mandou")
 1. **Backup automático numa pasta** (Meus dados, cartão "Backup automático"): File System Access API (Chrome/Edge; outros
    navegadores veem o aviso e continuam com "Exportar backup"). O identificador da pasta fica no IndexedDB (`pastaBackup`, fora
-   do backup); config em `db.backupAuto = {ativo, nome, ultimo, manter, erro}`. Grava `backup-atualiza-calculo-AAAA-MM-DD.json`
+   do backup); config em `db.backupAuto = {ativo, nome, ultimo, manter, erro}`. Grava `backup-nexo-AAAA-MM-DD.json` (nome antigo `backup-atualiza-calculo-…` também entra na limpeza, ordenado pela data)
    ao abrir (se ainda não houver o do dia) e depois de cada gravação (no máximo a cada 10 min, só se a permissão já estiver
    concedida); apaga só os arquivos do Nexo além dos `manter` mais recentes. Sem permissão (o navegador pode pedir de novo ao
    reabrir): faixa `#bkAviso` com "Fazer o backup". Conta como backup exportado para a faixa de aviso de 7 dias.

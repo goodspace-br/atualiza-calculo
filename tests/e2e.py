@@ -699,14 +699,15 @@ def main():
             arqs = pg.evaluate("""async () => { const r = await navigator.storage.getDirectory(), out = {};
               for await (const [n, h] of r.entries()) { const t = await (await h.getFile()).text(); out[n] = t ? JSON.parse(t).processos.length : 0; } return out; }""")
             hoje_iso = datetime.date.today().isoformat()
-            assert arqs.get(f"backup-atualiza-calculo-{hoje_iso}.json", 0) >= 1, arqs
+            assert arqs.get(f"backup-nexo-{hoje_iso}.json", 0) >= 1, arqs  # nome novo; os antigos seguem reconhecidos
             assert "outro-arquivo.txt" in arqs  # só mexe nos arquivos de backup do Nexo
             pg.evaluate("""async () => { const r = await navigator.storage.getDirectory();
               for (let i = 1; i <= 9; i++) await (await (await r.getFileHandle('backup-atualiza-calculo-2001-01-0' + i + '.json', {create: true})).createWritable()).close(); }""")
             pg.click('[data-bk="agora"]')
             pg.wait_for_timeout(300)
-            n_bk = pg.evaluate("""async () => { const r = await navigator.storage.getDirectory(); let n = 0; for await (const [k] of r.entries()) if (/^backup-atualiza-calculo-/.test(k)) n++; return n; }""")
-            assert n_bk == 7, n_bk  # mantém só os 7 mais recentes
+            n_bk = pg.evaluate("""async () => { const r = await navigator.storage.getDirectory(); let n = 0; for await (const [k] of r.entries()) if (/^backup-(nexo|atualiza-calculo)-/.test(k)) n++; return n; }""")
+            assert n_bk == 7, n_bk  # mantém só os 7 mais recentes, com nomes antigos e novos misturados
+            assert pg.evaluate("""async (n) => { const r = await navigator.storage.getDirectory(); try { await r.getFileHandle(n); return true; } catch (e) { return false; } }""", f"backup-nexo-{hoje_iso}.json")  # o de hoje fica
             assert "Último backup: " + "/".join(reversed(hoje_iso.split("-"))) in pg.inner_text("#main")
             assert pg.locator("#bkAviso").is_hidden()
             pg.reload(); pg.wait_for_timeout(500)

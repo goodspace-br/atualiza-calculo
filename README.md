@@ -74,7 +74,7 @@ A API pública do DataJud (CNJ) não aceita consultas feitas direto do navegador
 1. Na ferramenta, clique em **Exportar backup**.
 2. Rode (Python 3, nada a instalar):
    ```bash
-   python scripts/datajud_novidades.py caminho/do/backup-atualiza-calculo-AAAA-MM-DD.json
+   python scripts/datajud_novidades.py caminho/do/backup-nexo-AAAA-MM-DD.json
    ```
 3. Abre um relatório com **só as movimentações novas** desde a consulta anterior. Na primeira vez, as movimentações atuais viram a base.
 
