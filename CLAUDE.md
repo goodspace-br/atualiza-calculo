@@ -440,7 +440,10 @@ Impressão (lições):
   08/2024; publicada antes do mês começar). Conferido: TLEGAL 08/2024 = 0,605306; 12/2026 = 0,747751.
 - API: `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{cod}/dados?formato=json&dataInicial=dd/MM/aaaa&dataFinal=dd/MM/aaaa`,
   em janelas de 5 anos desde 1995, com retentativas.
-- Salvaguarda: se a API devolver **menos meses** que o arquivo atual, o script falha sem gravar.
+- Salvaguarda: se a API devolver **menos meses** que o arquivo atual, aquela série não é gravada.
+- **Falha por série** (14/12/2026, depois de 503 da API em 12 e 13/12): série que falha (API fora do ar, resposta
+  inválida, menos meses) fica com os valores anteriores e sai `::warning::` no GitHub; as outras atualizam. O job
+  só fica vermelho (exit 1) se **todas** falharem — nesse caso o `indices.json` não muda.
 - O navegador **não** consulta o BCB; só lê `indices.json` (mesma origem).
 - Valores conferidos manualmente na criação (ex.: IPCA 08/2024 = −0,02; INPC 01/2023 = 0,46).
 

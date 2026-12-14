@@ -50,13 +50,26 @@ def main() -> int:
     if DESTINO.exists():
         anterior = json.loads(DESTINO.read_text(encoding="utf-8")).get("series", {})
     series = {}
+    falhas = []
+    # Uma série com problema (API fora do ar, resposta inválida, menos meses que o arquivo) não derruba as outras:
+    # ela fica com os valores que já estavam no arquivo e sai um aviso no GitHub Actions (::warning::).
     for nome, cod in SERIES.items():
-        novos = baixar(cod, INICIO_SERIE.get(nome, INICIO))
-        if nome in SO_MES_FECHADO:
-            novos.pop(date.today().strftime("%Y-%m"), None)
-        if len(novos) < len(anterior.get(nome, {})):
-            raise RuntimeError(f"{nome}: a API devolveu menos meses que o arquivo atual; nada foi gravado.")
+        try:
+            novos = baixar(cod, INICIO_SERIE.get(nome, INICIO))
+            if nome in SO_MES_FECHADO:
+                novos.pop(date.today().strftime("%Y-%m"), None)
+            if len(novos) < len(anterior.get(nome, {})):
+                raise RuntimeError("a API devolveu menos meses que o arquivo atual")
+        except Exception as e:  # noqa: BLE001
+            falhas.append(nome)
+            print(f"::warning::{nome}: {e}. Mantidos os valores anteriores desta série.")
+            if nome in anterior:
+                series[nome] = anterior[nome]
+            continue
         series[nome] = novos
+    if len(falhas) == len(SERIES):
+        print("::error::Nenhuma série foi baixada; indices.json não foi alterado.")
+        return 1
     if series == anterior:
         print("Sem novidades.")
         return 0
